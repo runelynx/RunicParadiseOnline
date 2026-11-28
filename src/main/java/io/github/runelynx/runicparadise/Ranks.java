@@ -1587,6 +1587,7 @@ class Ranks {
 
 	private static void promotePlayer(Player p, String newRank) {
 		RunicParadise.perms.playerAddGroup(null, Bukkit.getOfflinePlayer(p.getUniqueId()), newRank);
+		io.github.runelynx.runicuniverse.fx.RunicFX.event(p, "RANK_UP"); // 2026-11-28 RunicFX: effect + reward rules
 	}
 
 	static boolean craftFeudalJewelry(Player p, String rank) {

@@ -999,6 +999,7 @@ public class RunicProfile {
 		// the DB
 
 		this.explorerLocsFound = this.explorerLocsFound + 1;
+		io.github.runelynx.runicuniverse.fx.RunicFX.event(Bukkit.getPlayer(this.getPlayerID()), "EL_FIND"); // 2026-11-28 RunicFX
 	}
 
 	public void getTotalExplorerCompletions() {
@@ -1092,6 +1093,7 @@ public class RunicProfile {
 				prizeTokens = mzResult.getInt("TokenReward");
 				prizeAdjust = mzResult.getDouble("CashRepeatAdjust");
 			}
+			io.github.runelynx.runicuniverse.fx.RunicFX.event(p, "MAZE_FINISH"); // 2026-11-28 RunicFX: effect + reward rules
 
 			if (!mcResult.isBeforeFirst()) {
 				// No results, add a record

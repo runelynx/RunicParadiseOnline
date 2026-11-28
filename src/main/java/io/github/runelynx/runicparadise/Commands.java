@@ -908,7 +908,7 @@ public class Commands implements CommandExecutor {
 					) {
 				RunicPlayerBukkit targetPlayer = new RunicPlayerBukkit(args[1]);
 				int newSouls = targetPlayer.getPlayerSouls() + Integer.parseInt(args[2]);
-				targetPlayer.sendMessageToPlayer("00a742620 " + ChatColor.LIGHT_PURPLE + "The Reaper grants you "
+				targetPlayer.sendMessageToPlayer("\u00a74\u2620 " + ChatColor.LIGHT_PURPLE + "The Reaper grants you "
 						+ ChatColor.WHITE + args[2] + ChatColor.LIGHT_PURPLE + " more souls. You have "
 						+ ChatColor.WHITE + newSouls + ChatColor.LIGHT_PURPLE + ".");
 
@@ -1763,7 +1763,7 @@ public class Commands implements CommandExecutor {
 	private void faithCommand(CommandSender sender, String[] args) {
     	MySQL MySQL = RunicUtilities.getMysqlFromPlugin(instance);
 		if (args.length == 0) {
-			sender.sendMessage("00a7d2726 " + ChatColor.BLUE + "Available commands:");
+			sender.sendMessage("\u00a7d\u2726 " + ChatColor.BLUE + "Available commands:");
 
 			// list staff commands to staff
 			if (sender.hasPermission("rp.faith.staff")) {
@@ -1861,10 +1861,10 @@ public class Commands implements CommandExecutor {
 		}
 
 		else if (args[0].toLowerCase().equals("video")) {
-			sender.sendMessage("00a7d2726 " + ChatColor.BLUE + "Faith tutorial video @ " + ChatColor.WHITE
+			sender.sendMessage("\u00a7d\u2726 " + ChatColor.BLUE + "Faith tutorial video @ " + ChatColor.WHITE
 					+ "https://youtu.be/UOsNkstFSlI");
 		} else if (args[0].toLowerCase().equals("help")) {
-			sender.sendMessage("00a7d2726 " + ChatColor.BLUE + "Basic Help:");
+			sender.sendMessage("\u00a7d\u2726 " + ChatColor.BLUE + "Basic Help:");
 			sender.sendMessage(ChatColor.AQUA + "Faith Area:" + ChatColor.GRAY + " /warp faith");
 			sender.sendMessage(ChatColor.AQUA + "Change Faiths:" + ChatColor.GRAY
 					+ " Go to the warp area and step on the plate in the faith temples. New players can use Sun or Moon.");
@@ -1920,7 +1920,7 @@ public class Commands implements CommandExecutor {
 			for (Player p : Bukkit.getOnlinePlayers()) {
 				RunicParadise.faithMap.put(p.getUniqueId(), new Faith(p.getUniqueId()));
 				if (p.hasPermission("rp.faith.user")) {
-					p.sendMessage("00a7d2726 " + ChatColor.BLUE + "Faith system activated!");
+					p.sendMessage("\u00a7d\u2726 " + ChatColor.BLUE + "Faith system activated!");
 				}
 				counter++;
 
@@ -1993,7 +1993,7 @@ public class Commands implements CommandExecutor {
 				if (sender instanceof ConsoleCommandSender) {
 					// player used command block, notify player
 					Bukkit.getPlayer(args[1])
-							.sendMessage("00a7d2726 " + ChatColor.AQUA + args[2] + ChatColor.BLUE
+							.sendMessage("\u00a7d\u2726 " + ChatColor.AQUA + args[2] + ChatColor.BLUE
 									+ " is now your active faith! Level: " + ChatColor.DARK_AQUA
 									+ RunicParadise.faithMap.get(Bukkit.getPlayer(args[1]).getUniqueId())
 									.getPrimaryFaithLevel()
@@ -2001,11 +2001,11 @@ public class Commands implements CommandExecutor {
 									+ RunicParadise.faithSettingsMap.get(args[2])[4]);
 				} else {
 					// staff used command, notify them and player
-					sender.sendMessage("00a7d2726 " + ChatColor.BLUE + "Enabled " + ChatColor.AQUA
+					sender.sendMessage("\u00a7d\u2726 " + ChatColor.BLUE + "Enabled " + ChatColor.AQUA
 							+ args[2] + ChatColor.BLUE + " for " + ChatColor.GRAY + args[1] + ChatColor.BLUE
 							+ ". If other faiths were active, they are now disabled.");
 					Bukkit.getPlayer(args[1])
-							.sendMessage("00a7d2726 " + ChatColor.AQUA + args[2] + ChatColor.BLUE
+							.sendMessage("\u00a7d\u2726 " + ChatColor.AQUA + args[2] + ChatColor.BLUE
 									+ " is now your active faith! Level: " + ChatColor.DARK_AQUA
 									+ RunicParadise.faithMap.get(Bukkit.getPlayer(args[1]).getUniqueId())
 									.getPrimaryFaithLevel()
@@ -2015,11 +2015,11 @@ public class Commands implements CommandExecutor {
 				}
 
 			} else {
-				sender.sendMessage("00a7d2726 " + ChatColor.BLUE + "Failed! " + response);
+				sender.sendMessage("\u00a7d\u2726 " + ChatColor.BLUE + "Failed! " + response);
 
 			}
 		} else {
-			sender.sendMessage("00a7d2726 " + ChatColor.RED + "Invalid command or you don't have permission!");
+			sender.sendMessage("\u00a7d\u2726 " + ChatColor.RED + "Invalid command or you don't have permission!");
 		}
 	}
 
@@ -2038,9 +2038,10 @@ public class Commands implements CommandExecutor {
 				// record returned!
 				playerData.next();
 				RunicPlayerBukkit.adjustOfflinePlayerKarma(playerData.getString("PlayerName"), 10);
+				io.github.runelynx.runicuniverse.fx.RunicFX.event(Bukkit.getPlayerExact(playerData.getString("PlayerName")), "RAFFLE_WIN"); // 2026-11-28 RunicFX
 
 				for (Player p : Bukkit.getOnlinePlayers()) {
-					p.sendMessage("00a7d2726 " + ChatColor.GREEN + playerData.getString("PlayerName")
+					p.sendMessage("\u00a7d\u2726 " + ChatColor.GREEN + playerData.getString("PlayerName")
 							+ ChatColor.BLUE
 							+ " won 10 karma in the daily raffle! Login once a day for your chance to win!");
 

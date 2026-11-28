@@ -57,7 +57,7 @@ public class Faith {
 		for (Player p : Bukkit.getOnlinePlayers()) {
 
 			if (p.hasPermission("rp.faith.user")) {
-				p.sendMessage("00a7d2726 " + ChatColor.BLUE + "Faith system deactivated!");
+				p.sendMessage("\u00a7d\u2726 " + ChatColor.BLUE + "Faith system deactivated!");
 			}
 
 		}
@@ -259,10 +259,10 @@ public class Faith {
 
 		if (!showAll) {
 			Bukkit.getPlayer(this.getUUID())
-					.sendMessage("00a7d2726 " + ChatColor.BLUE + "Listing powers granted by your faiths:");
+					.sendMessage("\u00a7d\u2726 " + ChatColor.BLUE + "Listing powers granted by your faiths:");
 		} else {
 			Bukkit.getPlayer(this.getUUID())
-					.sendMessage("00a7d2726 " + ChatColor.BLUE + "Listing all powers available:");
+					.sendMessage("\u00a7d\u2726 " + ChatColor.BLUE + "Listing all powers available:");
 		}
 
 		// Iterate through all available faiths... check each one to see if
@@ -702,7 +702,7 @@ public class Faith {
 		// Now update the object used by the map!
 		if (this.faithLevels.containsKey(faithName)) {
 			this.faithLevels.put(faithName, newValue);
-			p.sendMessage("00a7d2726 " + ChatColor.BLUE + "Your " + faithName + ChatColor.BLUE
+			p.sendMessage("\u00a7d\u2726 " + ChatColor.BLUE + "Your " + faithName + ChatColor.BLUE
 					+ " faith has been changed by " + adminName + "! " + ChatColor.AQUA
 					+ this.faithLevels.get(faithName) + ChatColor.GRAY + "/"
 					+ RunicParadise.faithSettingsMap.get(faithName)[4]);
@@ -762,15 +762,16 @@ public class Faith {
 
 			connection.close();
 
-			String msg1 = "00a7d2726 " + ChatColor.BLUE + "Your " + faithName + ChatColor.BLUE
+			String msg1 = "\u00a7d\u2726 " + ChatColor.BLUE + "Your " + faithName + ChatColor.BLUE
 					+ " faith grows stronger! " + ChatColor.GREEN + this.faithLevels.get(faithName) + ChatColor.GRAY
 					+ "/" + RunicParadise.faithSettingsMap.get(faithName)[4];
 			ActionBars.send(p, ChatColor.translateAlternateColorCodes('&', msg1));
+			io.github.runelynx.runicuniverse.fx.RunicFX.event(p, "FAITH_LEVEL"); // 2026-11-28 RunicFX
 
 			if (this.faithLevels.get(faithName) == maxLevel) {
 				for (Player q : Bukkit.getOnlinePlayers()) {
 
-					q.sendMessage("00a7d2726 " + ChatColor.BLUE + p.getDisplayName() + ChatColor.BLUE
+					q.sendMessage("\u00a7d\u2726 " + ChatColor.BLUE + p.getDisplayName() + ChatColor.BLUE
 							+ " just maxxed their " + ChatColor.WHITE + faithName + ChatColor.BLUE + " faith!");
 					q.getWorld().playSound(q.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LARGE_BLAST, 10, 1);
 
@@ -1176,17 +1177,17 @@ public class Faith {
 				if (RunicParadise.randomSeed.nextInt(101) <= 50 && chance == 1) {
 					p.getWorld().playSound(p.getLocation(), Sound.BLOCK_ANVIL_BREAK, 10, 1);
 					p.setItemInHand(null);
-					p.sendMessage("00a7d2726 " + ChatColor.BLUE + "Your faith sword shatters into dust!");
+					p.sendMessage("\u00a7d\u2726 " + ChatColor.BLUE + "Your faith sword shatters into dust!");
 				} else if (RunicParadise.randomSeed.nextInt(101) <= 30 && chance == 2) {
 					p.getWorld().playSound(p.getLocation(), Sound.BLOCK_ANVIL_BREAK, 10, 1);
 					p.setItemInHand(null);
-					p.sendMessage("00a7d2726 " + ChatColor.BLUE + "Your faith sword shatters into dust!");
+					p.sendMessage("\u00a7d\u2726 " + ChatColor.BLUE + "Your faith sword shatters into dust!");
 
 				} else if (RunicParadise.randomSeed.nextInt(101) <= 10 && chance == 3) {
 					p.getWorld().playSound(p.getLocation(), Sound.BLOCK_ANVIL_BREAK, 10, 1);
 
 					p.setItemInHand(null);
-					p.sendMessage("00a7d2726 " + ChatColor.BLUE + "Your faith sword shatters into dust!");
+					p.sendMessage("\u00a7d\u2726 " + ChatColor.BLUE + "Your faith sword shatters into dust!");
 
 				} else if (RunicParadise.randomSeed.nextInt(101) <= 20 && chance == 4) {
 					ItemMeta metaQ = p.getItemInHand().getItemMeta();
@@ -1224,7 +1225,7 @@ public class Faith {
 						p.getWorld().playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HARP, 10, 1);
 					} else if (metaQ.getLore().get(6).contains("Charges: 1")) {
 						p.setItemInHand(null);
-						p.sendMessage("00a7d2726 " + ChatColor.BLUE + "Your faith hatchet shatters into dust!");
+						p.sendMessage("\u00a7d\u2726 " + ChatColor.BLUE + "Your faith hatchet shatters into dust!");
 						p.getWorld().playSound(p.getLocation(), Sound.BLOCK_ANVIL_BREAK, 10, 1);
 					}
 
@@ -1303,7 +1304,7 @@ public class Faith {
 
 		} else {
 			// Player is maxxed
-			p.sendMessage("00a7d2726 " + ChatColor.BLUE + "Your " + faithName + ChatColor.BLUE
+			p.sendMessage("\u00a7d\u2726 " + ChatColor.BLUE + "Your " + faithName + ChatColor.BLUE
 					+ " faith cannot grow any stronger!");
 			return 0;
 		}
@@ -1318,6 +1319,7 @@ public class Faith {
 	 * "☀ Solar Power  You feel the explosive fury of the sun within you."
 	 */
 	private void sendCastMessage(Player p, String spellName, String faithName) {
+		io.github.runelynx.runicuniverse.fx.RunicFX.event(p, "FAITH_CAST"); // 2026-11-28 RunicFX (every cast passes here)
 		if (!FaithConfig.flag(spellName, "castMessage")) {
 			return; // staff switched this power's cast message off
 		}

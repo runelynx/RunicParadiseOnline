@@ -766,7 +766,7 @@ public class RunicPlayerBukkit {
 			if (Bukkit.getPlayer(name) != null) {
 
 				Bukkit.getPlayer(name).sendMessage(
-						"00a7d2726 " + ChatColor.GRAY
+						"\u00a7d\u2726 " + ChatColor.GRAY
 								+ "Your karma changed by " + ChatColor.AQUA
 								+ change + ChatColor.GRAY + ".");
 			}
@@ -794,7 +794,7 @@ public class RunicPlayerBukkit {
 
 			Bukkit.getPlayer(this.playerUUID)
 					.sendMessage(
-							"00a7d2726 " + ChatColor.GRAY
+							"\u00a7d\u2726 " + ChatColor.GRAY
 									+ "Your karma changed by " + ChatColor.AQUA
 									+ change + ChatColor.GRAY + ". It is now "
 									+ ChatColor.DARK_AQUA + this.karma);
