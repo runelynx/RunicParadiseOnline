@@ -319,3 +319,7 @@ commands:
       permission: rp.admin
    rpversion:
       usage: /<command>
+permissions:
+   rp.elytra.bypass:
+      description: "Glide with an elytra in the Survival sky worlds despite the elytra guard (spec #1)"
+      default: false

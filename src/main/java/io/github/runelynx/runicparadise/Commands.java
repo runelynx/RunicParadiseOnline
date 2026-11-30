@@ -768,6 +768,7 @@ public class Commands implements CommandExecutor {
 
 	private void rpReloadCommand(CommandSender sender, String[] args) {
 		instance.reloadConfig();
+		ElytraGuard.load(instance.getConfig()); // spec #1: elytraBlock settings
 		if (sender instanceof Player) {
 			Player player = (Player) sender;
 			player.sendMessage(ChatColor.GRAY + "Runic Paradise plugin reloaded.");

@@ -140,6 +140,7 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 
 		this.getServer().getMessenger().registerOutgoingPluginChannel(this, "BungeeCord");
 		Bukkit.getServer().getPluginManager().registerEvents(this, this);
+		ElytraGuard.start(this); // spec #1 (2026-11-30): elytra ban in the Survival sky worlds
 		// /rs staff tools for Survival + Explorer's League admin (2026-11-24)
 		Bukkit.getServer().getPluginManager().registerEvents(new ChatPrompt(), this);
 		Bukkit.getServer().getPluginManager().registerEvents(new ExplorerAdmin(), this);
@@ -962,17 +963,8 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 	 * }
 	 */
 
-	@EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-	public void toggleGlideEvent(EntityToggleGlideEvent event) {
-		if (event.getEntity().getLocation().getWorld().getName().equalsIgnoreCase("RunicSky") &&
-				event.getEntityType().equals(EntityType.PLAYER)) {
-			event.setCancelled(true);
-
-			RunicMessaging.sendMessage(((Player)event.getEntity()), RunicFormat.SYSTEM, "Gliding is not permitted here.");
-		}
-
-
-	}
+	// 2026-11-30 spec #1: the old toggleGlideEvent cancelled every glide toggle in RunicSky (stopping too), so players
+	// got stuck gliding. Replaced by ElytraGuard (start-only block, all three sky worlds, bypass, zones, safety sweep).
 
 
 	@EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

@@ -32,3 +32,13 @@ game5Detail: 0 0 0 0 0
 currentRafflePrefix: abcdf
 currentRaffleID: 2019Summer
 raffleEnabled: false
+
+# Elytra guard (spec #1, 2026-11-30): no gliding in these worlds, except inside exclusion zones or with rp.elytra.bypass.
+# Zones are boxes (corners included, Y counts), e.g.
+#   exclusionZones:
+#   - {name: racetrack, world: RunicSky, x1: 0, y1: 60, z1: 0, x2: 50, y2: 120, z2: 50}
+# Reload with /rpreload.
+elytraBlock:
+  enabled: true
+  worlds: [RunicSky, RunicSkyNether, RunicSkyEnd]
+  exclusionZones: []
