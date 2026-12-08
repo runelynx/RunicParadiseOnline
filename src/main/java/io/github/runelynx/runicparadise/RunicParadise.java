@@ -88,7 +88,11 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 	public static HashMap<Entity, String> prayerBookEntities = new HashMap<>();
 	public static HashMap<String, String> newReadyPlayer = new HashMap<>();
 	public static HashMap<Integer, Location> explorerLocations = new HashMap<>();
-	public static HashMap<Integer, Integer> explorerDifficulties = new HashMap<>();
+	public static HashMap<Integer, Integer> explorerDifficulties = new HashMap<>(); // find radius (used by /explore)
+	/** spec #5: staff-set difficulty level, 1 Easy / 2 Medium / 3 Hard (separate from the find radius). */
+	public static HashMap<Integer, Integer> explorerDifficultyLevel = new HashMap<>();
+	/** spec #5: optional staff-set hint per location. */
+	public static HashMap<Integer, String> explorerHints = new HashMap<>();
 	public static HashMap<Integer, Integer> explorerRewards = new HashMap<>();
 	public static LinkedHashMap<Location, Integer> explorerLocationsReversed = new LinkedHashMap<>();
 	public static HashMap<Integer, String> explorerIDs = new HashMap<>();
@@ -1419,10 +1423,12 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 				}
 
 				break;
-			case 49: {
+			case 48:
+			case 50: {
+				// spec #5: slot 48 flips "sort by discovery", slot 50 flips "sort by difficulty"
 				Player who = (Player) event.getWhoClicked();
-				String cur = EL_SORT.getOrDefault(who.getUniqueId(), "Default");
-				EL_SORT.put(who.getUniqueId(), EL_SORTS.get((EL_SORTS.indexOf(cur) + 1) % EL_SORTS.size()));
+				Set<UUID> toggle = event.getSlot() == 48 ? EL_SORT_DISCOVERY : EL_SORT_DIFFICULTY;
+				if (!toggle.remove(who.getUniqueId())) toggle.add(who.getUniqueId());
 				RunicParadise.showRunicCarnivalMenu_Explorers(who, 1);
 				break;
 			}
@@ -2834,141 +2840,110 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 		}
 	}
 
-	/** Each player's sort choice for the /games Explorer's League menu (kept until restart). */
-	static final Map<UUID, String> EL_SORT = new HashMap<>();
-	static final List<String> EL_SORTS = Arrays.asList("Default", "Unfound first", "Found first", "By world", "By difficulty");
+	/** spec #5 (2026-12-08): each player's /games Explorer's League sort toggles, kept in memory until restart. */
+	static final Set<UUID> EL_SORT_DISCOVERY = new HashSet<>();
+	static final Set<UUID> EL_SORT_DIFFICULTY = new HashSet<>();
+
+	/** The location IDs this player has found, in one query (not one query per location). */
+	private static Set<Integer> playerExplorerFinds(Player p) {
+		Set<Integer> found = new HashSet<>();
+		try {
+			MySQL MySQL = RunicUtilities.getMysqlFromPlugin(instance);
+			Connection connection = MySQL.openConnection();
+			try (PreparedStatement ps = connection.prepareStatement("SELECT LocID FROM rp_ExplorerCompletions WHERE UUID = ?")) {
+				ps.setString(1, p.getUniqueId().toString());
+				try (ResultSet rs = ps.executeQuery()) {
+					while (rs.next()) found.add(rs.getInt(1));
+				}
+			} finally {
+				connection.close();
+			}
+		} catch (SQLException e) {
+			Bukkit.getLogger().log(Level.WARNING, "Couldn't load Explorer's League finds for " + p.getName() + ": " + e.getMessage());
+		}
+		return found;
+	}
+
+	private static String elDifficultyText(int level) {
+		return level >= 3 ? ChatColor.RED + "Hard" : level == 2 ? ChatColor.YELLOW + "Medium" : ChatColor.GREEN + "Easy";
+	}
 
 	private static void showRunicCarnivalMenu_Explorers(Player p, int page) {
 		Inventory exploreMenu = Bukkit.createInventory(null, 54,
 				ChatColor.BOLD + "" + ChatColor.GOLD + "Explorer's League");
 
 		ItemMeta meta;
-		List<String> mainLore = new ArrayList<>();
-		mainLore.add(ChatColor.YELLOW + "x");
-		mainLore.add(ChatColor.YELLOW + "x");
-		mainLore.add(ChatColor.YELLOW + "x");
-		mainLore.add(ChatColor.YELLOW + "x");
+		final Set<Integer> finds = playerExplorerFinds(p);
+		final boolean byDiscovery = EL_SORT_DISCOVERY.contains(p.getUniqueId());
+		final boolean byDifficulty = EL_SORT_DIFFICULTY.contains(p.getUniqueId());
 
-		int slotTracker = 18;
-		ChatColor textColor;
-		short iconColor;
-		List<String> iconLore = new ArrayList<>();
-		// 2026-12-08 (Croc): players can sort this list (button in slot 49)
-		String sortMode = EL_SORT.getOrDefault(p.getUniqueId(), "Default");
-		RunicProfile profile = RunicParadise.playerProfiles.get(p.getUniqueId());
-		final Map<Integer, String> worldOf = new HashMap<>();
-		List<Integer> ids = new ArrayList<>();
-		for (Map.Entry<Location, Integer> e : RunicParadise.explorerLocationsReversed.entrySet()) {
-			ids.add(e.getValue());
-			worldOf.put(e.getValue(), e.getKey().getWorld() == null ? "" : e.getKey().getWorld().getName());
-		}
-		java.util.function.ToIntFunction<Integer> found = id -> profile != null && profile.checkPlayerExploration(id) ? 1 : 0;
-		switch (sortMode) {
-			case "Unfound first": ids.sort(Comparator.comparingInt(found)); break;
-			case "Found first": ids.sort(Comparator.comparingInt((Integer id) -> -found.applyAsInt(id))); break;
-			case "By world": ids.sort(Comparator.comparing((Integer id) -> worldOf.get(id).toLowerCase())); break;
-			case "By difficulty": ids.sort(Comparator.comparingInt((Integer id) -> -RunicParadise.explorerDifficulties.getOrDefault(id, 0))); break;
-			default: break; // the order the locations were loaded in
-		}
+		List<Integer> ids = new ArrayList<>(RunicParadise.explorerLocationsReversed.values());
+		// difficulty first (Easy, Medium, Hard), then discovery (undiscovered first), always ID last
+		Comparator<Integer> order = Comparator.comparingInt(id -> 0);
+		if (byDifficulty) order = order.thenComparingInt(id -> RunicParadise.explorerDifficultyLevel.getOrDefault(id, 2));
+		if (byDiscovery) order = order.thenComparingInt(id -> finds.contains(id) ? 1 : 0);
+		ids.sort(order.thenComparingInt(id -> id));
+
 		int pages = Math.max(1, (ids.size() + 26) / 27);
 		page = Math.max(1, Math.min(page, pages));
-		// get the locations for this page and build the inventory
+		int slotTracker = 18;
 		for (int i : ids.subList((page - 1) * 27, Math.min(ids.size(), page * 27))) {
-			{
-
-				if (profile != null && profile.checkPlayerExploration(i)) {
-					// player completed this location
-					textColor = ChatColor.DARK_GREEN;
-					iconColor = 13;
-					iconLore.add(ChatColor.GREEN + "You found this location already!");
-					iconLore.add(" ");
-				} else {
-					// player has not completed this location
-					textColor = ChatColor.DARK_RED;
-					iconColor = 14;
-					iconLore.add(ChatColor.RED + "You still need to find this spot!");
-					iconLore.add(" ");
-
-					if (RunicParadise.explorerDifficulties.get(i) == 1) {
-						iconLore.add(ChatColor.GRAY + "Difficulty: " + ChatColor.RED + "Hard");
-					} else if (RunicParadise.explorerDifficulties.get(i) >= 2
-							&& RunicParadise.explorerDifficulties.get(i) <= 4) {
-						iconLore.add(ChatColor.GRAY + "Difficulty: " + ChatColor.YELLOW + "Medium");
-					} else {
-						iconLore.add(ChatColor.GRAY + "Difficulty: " + ChatColor.GREEN + "Easy");
-					}
-
-					iconLore.add(" ");
-					iconLore.add(ChatColor.GRAY + "Reward: " + ChatColor.GREEN + RunicParadise.explorerRewards.get(i)
-							+ " Tokens");
-				}
-
-				ItemStack icon = new ItemStack(RunicUtilities.getGlassColor(iconColor));
-				meta = icon.getItemMeta();
-
-				meta.setDisplayName(textColor + RunicParadise.explorerIDs.get(i));
-				meta.setLore(iconLore);
-				icon.setItemMeta(meta);
-				exploreMenu.setItem(slotTracker, icon);
-
-				// reset the lore array
-				iconLore.clear();
-
-				slotTracker++;
+			boolean found = finds.contains(i);
+			List<String> iconLore = new ArrayList<>();
+			iconLore.add(found ? ChatColor.GREEN + "You found this location already!" : ChatColor.RED + "You still need to find this spot!");
+			iconLore.add(" ");
+			iconLore.add(ChatColor.GRAY + "Difficulty: " + elDifficultyText(RunicParadise.explorerDifficultyLevel.getOrDefault(i, 2)));
+			iconLore.add(" ");
+			iconLore.add(ChatColor.GRAY + "Reward: " + ChatColor.GREEN + RunicParadise.explorerRewards.get(i) + " Tokens"
+					+ (found ? ChatColor.GRAY + " (one-off)" : ""));
+			String hint = RunicParadise.explorerHints.get(i);
+			if (hint != null) {
+				iconLore.add(" ");
+				iconLore.add(ChatColor.GRAY + "Hint: " + ChatColor.WHITE + hint);
 			}
+
+			ItemStack icon = new ItemStack(RunicUtilities.getGlassColor((short) (found ? 13 : 14)));
+			meta = icon.getItemMeta();
+			meta.setDisplayName((found ? ChatColor.DARK_GREEN : ChatColor.DARK_RED) + RunicParadise.explorerIDs.get(i));
+			meta.setLore(iconLore);
+			icon.setItemMeta(meta);
+			exploreMenu.setItem(slotTracker++, icon);
 		}
 
-		// handle pagination
-
-		int lastPage = page - 1;
-		int nextPage = page + 1;
-
+		// pagination
 		ItemStack backIcon = new ItemStack(Material.GOLDEN_CARROT, 1);
-		ItemStack nextIcon = new ItemStack(Material.FEATHER, 1);
 		ItemMeta tempMeta = backIcon.getItemMeta();
-		tempMeta.setDisplayName(ChatColor.RESET + "" + ChatColor.RED + "Back to Page " + lastPage);
+		tempMeta.setDisplayName(ChatColor.RESET + "" + ChatColor.RED + "Back to Page " + (page - 1));
 		backIcon.setItemMeta(tempMeta);
-
+		ItemStack nextIcon = new ItemStack(Material.FEATHER, 1);
 		tempMeta = nextIcon.getItemMeta();
-		tempMeta.setDisplayName(ChatColor.RESET + "" + ChatColor.RED + "Go to Page " + nextPage);
+		tempMeta.setDisplayName(ChatColor.RESET + "" + ChatColor.RED + "Go to Page " + (page + 1));
 		nextIcon.setItemMeta(tempMeta);
+		if (page != 1) exploreMenu.setItem(47, backIcon);
+		if (page < pages) exploreMenu.setItem(51, nextIcon);
 
-		if (page < pages) {
-			exploreMenu.setItem(51, nextIcon);
-		}
-
-		ItemStack sortIcon = new ItemStack(Material.COMPARATOR, 1);
-		tempMeta = sortIcon.getItemMeta();
-		tempMeta.setDisplayName(ChatColor.RESET + "" + ChatColor.GOLD + "Sort: " + ChatColor.YELLOW + sortMode);
-		tempMeta.setLore(Arrays.asList(ChatColor.GRAY + String.join(", ", EL_SORTS), ChatColor.YELLOW + "Click to change"));
-		sortIcon.setItemMeta(tempMeta);
-		exploreMenu.setItem(49, sortIcon);
-
-		if (page != 1) {
-			exploreMenu.setItem(47, backIcon);
-		}
-
-		/*
-		 * if (page == 1) {
-		 * 
-		 * } else if (slotTracker < 80 || / 27 == page)) { // if slotTracker <
-		 * 44, it couldnt fill the menu, so this should be // the last page //
-		 * worst case scenario it filled it perfectly and the next page will //
-		 * be blank :-/ // ... which is why the OR is added.
-		 * exploreMenu.setItem(47, backIcon); } else { exploreMenu.setItem(47,
-		 * backIcon); exploreMenu.setItem(51, nextIcon); }
-		 */
-
-		// handle menu main stuff
+		// sort toggles: slot 48 Discovery, slot 50 Difficulty (slot 49 stays empty)
+		exploreMenu.setItem(48, elToggle(byDiscovery ? Material.TORCH : Material.REDSTONE_TORCH, "Sort by discovery", byDiscovery,
+				"Undiscovered spots first, then discovered"));
+		exploreMenu.setItem(50, elToggle(byDifficulty ? Material.SOUL_TORCH : Material.REDSTONE_TORCH, "Sort by difficulty", byDifficulty,
+				"Easy, then Medium, then Hard"));
 
 		ItemStack main = new ItemStack(Material.BEACON, 1);
 		meta = main.getItemMeta();
 		meta.setDisplayName(ChatColor.GOLD + "" + ChatColor.BOLD + "Carnival Menu");
 		main.setItemMeta(meta);
-
 		putGlassOnInventory(exploreMenu, main);
 
 		p.openInventory(exploreMenu);
+	}
+
+	private static ItemStack elToggle(Material m, String label, boolean on, String what) {
+		ItemStack it = new ItemStack(m, 1);
+		ItemMeta im = it.getItemMeta();
+		im.setDisplayName(ChatColor.RESET + "" + ChatColor.GOLD + label + ": " + (on ? ChatColor.GREEN + "On" : ChatColor.RED + "Off"));
+		im.setLore(Arrays.asList(ChatColor.GRAY + what, ChatColor.YELLOW + "Click to turn " + (on ? "off" : "on")));
+		it.setItemMeta(im);
+		return it;
 	}
 
 	private static void showRunicCarnivalMenu_BattleTower(Player p) {

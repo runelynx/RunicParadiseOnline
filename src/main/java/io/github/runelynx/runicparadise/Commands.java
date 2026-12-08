@@ -156,6 +156,8 @@ public class Commands implements CommandExecutor {
         RunicParadise.explorerLocationsReversed.clear();
         RunicParadise.explorerIDs.clear();
         RunicParadise.explorerPrereqs.clear();
+        RunicParadise.explorerDifficultyLevel.clear();
+        RunicParadise.explorerHints.clear();
 
         // retrieve updated Explorer data
         Plugin instance = RunicParadise.getInstance();
@@ -187,6 +189,10 @@ public class Commands implements CommandExecutor {
                     RunicParadise.explorerPrereqs.put(explorerLocData.getInt("ID"), explorerLocData.getInt("PreReq"));
                     RunicParadise.explorerIDs.put(explorerLocData.getInt("ID"),
                             explorerLocData.getString("LocationName"));
+                    // spec #5 (2026-12-08): manual difficulty (1 Easy, 2 Medium, 3 Hard) and optional hint
+                    RunicParadise.explorerDifficultyLevel.put(explorerLocData.getInt("ID"), explorerLocData.getInt("Difficulty"));
+                    String hint = explorerLocData.getString("Hint");
+                    if (hint != null && !hint.trim().isEmpty()) RunicParadise.explorerHints.put(explorerLocData.getInt("ID"), hint.trim());
 
                     locCount++;
                 }

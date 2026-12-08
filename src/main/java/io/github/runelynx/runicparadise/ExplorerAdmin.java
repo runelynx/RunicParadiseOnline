@@ -37,6 +37,8 @@ final class ExplorerAdmin implements Listener {
 	static final class Loc {
 		int id; String name; String world; int x, y, z; int reward; int radius; int prereq; String status;
 		String creator; String changer; int finds;
+		int level = 2;      // spec #5: staff-set difficulty, 1 Easy / 2 Medium / 3 Hard (separate from the find radius)
+		String hint;        // spec #5: optional hint shown to players
 
 		boolean enabled() { return "Enabled".equals(status); }
 		boolean archived() { return "Archived".equals(status); }
@@ -45,8 +47,8 @@ final class ExplorerAdmin implements Listener {
 			World w = bukkitWorld();
 			return w == null ? null : new Location(w, x + 0.5, y, z + 0.5);
 		}
-		String difficulty() { return radius <= 1 ? "Hard" : radius <= 4 ? "Medium" : "Easy"; }
-		String diffColor() { return radius <= 1 ? "&c" : radius <= 4 ? "&e" : "&a"; }
+		String difficulty() { return level >= 3 ? "Hard" : level == 2 ? "Medium" : "Easy"; }
+		String diffColor() { return level >= 3 ? "&c" : level == 2 ? "&e" : "&a"; }
 	}
 
 	private static final Map<Integer, Loc> CACHE = new LinkedHashMap<>();
@@ -82,6 +84,8 @@ final class ExplorerAdmin implements Listener {
 				l.z = p.length > 3 ? parse(p[3]) : 0;
 				l.reward = rs.getInt("TokenReward");
 				l.radius = rs.getInt("DifficultyRadius");
+				l.level = rs.getInt("Difficulty");
+				l.hint = rs.getString("Hint");
 				l.prereq = rs.getInt("PreReq");
 				l.status = rs.getString("Status") == null ? "Disabled" : rs.getString("Status");
 				l.creator = rs.getString("Creator");
@@ -274,7 +278,42 @@ final class ExplorerAdmin implements Listener {
 		g.openLater(p);
 	}
 
-	static final List<String> SORTS = Arrays.asList("ID", "World", "Name", "Difficulty", "Most found");
+	// ------------------------------------------------------------------ spec #5: difficulty level and hints
+
+	static final int HINT_MAX = 50, HINT_COMFORT = 35;
+
+	/** Trim, then strip colour/format codes (& or § followed by 0-9, a-f, k-o, r, x); a plain & is kept. */
+	static String cleanHint(String raw) {
+		return raw == null ? "" : raw.trim().replaceAll("(?i)[&§][0-9a-fk-orx]", "").trim();
+	}
+
+	static void setLevel(CommandSender s, Loc l, int level) {
+		String[] names = { "", "Easy", "Medium", "Hard" };
+		if (write("UPDATE rp_ExplorerLocations SET Difficulty = ?, Changer = ? WHERE ID = ?", level, s.getName(), l.id)) {
+			Audit.log(s, "EL difficulty", "#" + l.id + " " + l.name + ": " + l.difficulty() + " -> " + names[level]);
+			Ui.ok(s, "#" + l.id + " difficulty is now " + names[level] + ".");
+		}
+	}
+
+	/** Set (or with null / empty / "none", clear) a location's hint. Works whatever its status. */
+	static void setHint(CommandSender s, Loc l, String raw) {
+		String h = cleanHint(raw);
+		if (h.equalsIgnoreCase("none")) h = "";
+		if (h.length() > HINT_MAX) {
+			Ui.error(s, "That hint is " + h.length() + " characters; the limit is " + HINT_MAX + ". Not saved.");
+			return;
+		}
+		String old = l.hint == null ? "(none)" : l.hint;
+		if (write("UPDATE rp_ExplorerLocations SET Hint = ?, Changer = ? WHERE ID = ?", h.isEmpty() ? null : h, s.getName(), l.id)) {
+			Audit.log(s, "EL hint", "#" + l.id + " " + l.name + ": " + old + " -> " + (h.isEmpty() ? "(none)" : h));
+			Ui.ok(s, h.isEmpty() ? "Cleared the hint on #" + l.id + "." : "Hint on #" + l.id + " set.");
+			if (h.length() > HINT_COMFORT) {
+				Ui.info(s, "Heads-up: " + h.length() + " characters may be hard to read in the menu (" + HINT_COMFORT + " or fewer is best).");
+			}
+		}
+	}
+
+	static final List<String> SORTS =Arrays.asList("ID", "World", "Name", "Difficulty", "Most found");
 
 	/** Sort order for the staff EL list. Ties fall back to ID so the order is stable. */
 	static Comparator<Loc> sorter(String mode) {
@@ -282,7 +321,7 @@ final class ExplorerAdmin implements Listener {
 		switch (mode) {
 			case "World": return Comparator.comparing((Loc l) -> l.world.toLowerCase()).thenComparing(byId);
 			case "Name": return Comparator.comparing((Loc l) -> l.name.toLowerCase()).thenComparing(byId);
-			case "Difficulty": return Comparator.comparingInt((Loc l) -> l.radius).thenComparing(byId); // hardest (smallest radius) first
+			case "Difficulty": return Comparator.comparingInt((Loc l) -> l.level).thenComparing(byId); // Easy, Medium, Hard
 			case "Most found": return Comparator.comparingInt((Loc l) -> -l.finds).thenComparing(byId);
 			default: return byId;
 		}
@@ -294,7 +333,9 @@ final class ExplorerAdmin implements Listener {
 		lore.add((l.enabled() ? "&a● Enabled" : l.archived() ? "&6● Archived" : "&7● Disabled")
 				+ (l.bukkitWorld() == null ? "  &c(world missing)" : ""));
 		lore.add("&7" + l.world + " &f" + l.x + " " + l.y + " " + l.z);
-		lore.add("&7Difficulty: " + l.diffColor() + l.difficulty() + " &8(radius " + l.radius + ")");
+		lore.add("&7Difficulty: " + l.diffColor() + l.difficulty());
+		lore.add("&7Find radius: &f" + l.radius);
+		if (l.hint != null) lore.add("&7Hint: &f" + l.hint);
 		lore.add("&7Reward: &f" + l.reward + " tokens");
 		if (l.prereq > 0) {
 			Loc pr = CACHE.get(l.prereq);
@@ -406,13 +447,32 @@ final class ExplorerAdmin implements Listener {
 		g.set(30, Gui.item("SUNFLOWER", "&6Reward: &f" + reward + " tokens" + (reward != l.reward ? " &e(was " + l.reward + ")" : "")), null);
 		g.set(31, Gui.item("LIME_STAINED_GLASS_PANE", "&aReward +1"), (pl, t) -> detail(pl, l, reward + 1, radius));
 		g.set(32, Gui.item("GREEN_STAINED_GLASS_PANE", "&aReward +10"), (pl, t) -> detail(pl, l, reward + 10, radius));
-		// difficulty (radius: smaller = harder)
-		g.set(33, Gui.item("RED_STAINED_GLASS_PANE", "&cHarder", "&7radius -1"), (pl, t) -> detail(pl, l, reward, Math.max(1, radius - 1)));
-		g.set(34, Gui.item("TARGET", "&eDifficulty: " + (radius <= 1 ? "&cHard" : radius <= 4 ? "&eMedium" : "&aEasy") + " &7(radius " + radius + ")"
+		// find radius (how close players must get; spec #5: separate from the difficulty level)
+		g.set(33, Gui.item("RED_STAINED_GLASS_PANE", "&cRadius -1", "&7smaller find radius"), (pl, t) -> detail(pl, l, reward, Math.max(1, radius - 1)));
+		g.set(34, Gui.item("TARGET", "&eFind radius: &f" + radius
 						+ (radius != l.radius ? " &e(was " + l.radius + ")" : ""),
 				"&6Found within &f" + radius + " &6blocks", "&aGreen \"very close\" within &f" + (2 * radius),
 				"&eYellow \"kinda close\" within &f" + (4 * radius), "&cRed \"general area\" within &f" + (6 * radius)), null);
-		g.set(35, Gui.item("LIME_STAINED_GLASS_PANE", "&aEasier", "&7radius +1"), (pl, t) -> detail(pl, l, reward, Math.min(50, radius + 1)));
+		g.set(35, Gui.item("LIME_STAINED_GLASS_PANE", "&aRadius +1", "&7bigger find radius"), (pl, t) -> detail(pl, l, reward, Math.min(50, radius + 1)));
+
+		// spec #5: difficulty level (saved at once) and hint
+		g.set(42, Gui.item(l.level >= 3 ? "RED_CONCRETE" : l.level == 2 ? "YELLOW_CONCRETE" : "LIME_CONCRETE", "&eDifficulty: " + l.diffColor() + l.difficulty(),
+				"&7Shown to players in /games.", "&7Separate from the find radius.", "&eClick: Easy → Medium → Hard"), (pl, t) -> {
+			setLevel(pl, l, l.level >= 3 ? 1 : l.level + 1);
+			detail(pl, get(l.id), reward != l.reward ? reward : null, radius != l.radius ? radius : null);
+		});
+		g.set(43, Gui.item("OAK_SIGN", "&eHint", l.hint == null ? "&8None set" : "&f" + l.hint, "&7Shown to players in /games (max " + HINT_MAX + ").",
+				"&eLeft-click: set  &8·  &eRight-click: clear"), (pl, t) -> {
+			if (t.isRightClick()) {
+				setHint(pl, l, null);
+				detail(pl, get(l.id), reward != l.reward ? reward : null, radius != l.radius ? radius : null);
+			} else {
+				ChatPrompt.ask(pl, "Hint for #" + l.id + " " + l.name + " (max " + HINT_MAX + " characters, 'none' clears it)", txt -> {
+					setHint(pl, l, txt);
+					detail(pl, get(l.id), null, null);
+				});
+			}
+		});
 
 		g.set(36, Gui.item("ARROW", "&7« Back to list" + (dirty ? " &c(discards changes)" : "")), (pl, t) -> list(pl));
 		if (dirty) {
@@ -506,12 +566,12 @@ final class ExplorerAdmin implements Listener {
 	// ------------------------------------------------------------------ /rs el (typed)
 
 	static final List<String> SUBS = Arrays.asList("menu", "view", "list", "info", "tp", "create", "enable", "disable",
-			"rename", "reward", "difficulty", "prereq", "move", "archive", "restore", "delete", "finds");
+			"rename", "reward", "difficulty", "radius", "hint", "prereq", "move", "archive", "restore", "delete", "finds");
 
 	static void register() {
 		StaffRegistry.register(StaffAction.of("el", "Explorer's League").icon("COMPASS").perm(PERM)
 				.desc("Manage Explorer's League locations: menu, view mode, create, enable/disable, edit, archive")
-				.usage("[menu|view|list|info|tp|create|enable|disable|rename|reward|difficulty|prereq|move|archive|restore|delete|finds] ...")
+				.usage("[menu|view|list|info|tp|create|enable|disable|rename|reward|difficulty|radius|hint|prereq|move|archive|restore|delete|finds] ...")
 				.menu(ExplorerAdmin::list)
 				.complete((s, a) -> {
 					if (a.length == 1) return SUBS;
@@ -533,7 +593,9 @@ final class ExplorerAdmin implements Listener {
 					}
 					if (a.length == 3) {
 						if (sub.equals("reward")) return Arrays.asList("10", "15", "20", "25", "30", "50");
-						if (sub.equals("difficulty")) return Arrays.asList("1", "2", "3", "4", "5", "6", "8", "10");
+						if (sub.equals("difficulty")) return Arrays.asList("easy", "medium", "hard");
+						if (sub.equals("radius")) return Arrays.asList("1", "2", "3", "4", "5", "6", "8", "10");
+						if (sub.equals("hint")) return Collections.singletonList("none");
 						if (sub.equals("prereq")) {
 							List<String> ids = new ArrayList<>();
 							ids.add("none");
@@ -612,7 +674,9 @@ final class ExplorerAdmin implements Listener {
 				Ui.send(s, Component.text("#" + loc.id + " " + loc.name + "  ", NamedTextColor.WHITE, TextDecoration.BOLD)
 						.append(Component.text(loc.status, loc.enabled() ? NamedTextColor.GREEN : loc.archived() ? NamedTextColor.GOLD : NamedTextColor.GRAY)));
 				CoreActions.row(s, "Where", loc.world + " " + loc.x + " " + loc.y + " " + loc.z);
-				CoreActions.row(s, "Difficulty", loc.difficulty() + " (found within " + loc.radius + ", green " + 2 * loc.radius + ", yellow "
+				CoreActions.row(s, "Difficulty", loc.difficulty());
+				if (loc.hint != null) CoreActions.row(s, "Hint", loc.hint);
+				CoreActions.row(s, "Find radius", loc.radius + " (found within " + loc.radius + ", green " + 2 * loc.radius + ", yellow "
 						+ 4 * loc.radius + ", red " + 6 * loc.radius + ")");
 				CoreActions.row(s, "Reward", loc.reward + " tokens");
 				CoreActions.row(s, "Needs first", loc.prereq > 0 ? "#" + loc.prereq : "none");
@@ -678,8 +742,30 @@ final class ExplorerAdmin implements Listener {
 					Ui.ok(s, "Renamed #" + loc.id + " to " + name + ".");
 				}
 				return;
-			case "reward":
 			case "difficulty": {
+				// spec #5: the difficulty LEVEL (the old radius behaviour moved to "radius")
+				if (a.length < 3) {
+					Ui.error(s, "Usage: /rs el difficulty <id> easy|medium|hard");
+					return;
+				}
+				int lv = a[2].equalsIgnoreCase("easy") ? 1 : a[2].equalsIgnoreCase("medium") ? 2 : a[2].equalsIgnoreCase("hard") ? 3 : 0;
+				if (lv == 0) {
+					Ui.error(s, "Difficulty must be easy, medium or hard.");
+					return;
+				}
+				setLevel(s, loc, lv);
+				return;
+			}
+			case "hint": {
+				if (a.length < 3) {
+					Ui.error(s, "Usage: /rs el hint <id> <text...>|none");
+					return;
+				}
+				setHint(s, loc, String.join(" ", Arrays.copyOfRange(a, 2, a.length)));
+				return;
+			}
+			case "reward":
+			case "radius": {
 				if (a.length < 3) {
 					Ui.error(s, "Usage: /rs el " + sub + " <id> <number>");
 					return;
