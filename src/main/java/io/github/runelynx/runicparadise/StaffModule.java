@@ -39,6 +39,7 @@ final class StaffModule {
 		RaffleAdmin.register();
 		GamesAdmin.register();
 		FaithSystemAdmin.register();
+		ElytraZonesAdmin.register(); // 2026-12-08 (Croc): elytra guard zones
 
 		// ---------------------------------------------------------------- Players
 		reg(StaffAction.of("near", "Players").icon("ENDER_EYE").playersOnly().targetsPlayer()

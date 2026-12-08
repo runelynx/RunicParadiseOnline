@@ -847,6 +847,8 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 			} else {
 				// results found!
 				while (menuResult.next()) {
+					// 2026-12-08 (Croc): a game staff closed in /rs games is hidden from /games entirely
+					if ("Closed".equalsIgnoreCase(menuResult.getString("Status"))) continue;
 					playerMazeCount = getPlayerMazeCompletionCount(p, menuResult.getInt("ID"));
 
 					ItemStack mazeIcon = new ItemStack(Material.EMERALD_BLOCK, 1);
@@ -862,14 +864,6 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 					meta.setDisplayName(ChatColor.RESET + "" + ChatColor.BLUE + menuResult.getString("GameName"));
 
 					ArrayList<String> mazeLore = new ArrayList<String>();
-					// 2026-11-26: staff can close a game (/rs games); show it as closed with the reason
-					if ("Closed".equalsIgnoreCase(menuResult.getString("Status"))) {
-						mazeLore.add(ChatColor.RED + "" + ChatColor.BOLD + "CLOSED" + ChatColor.RED + " right now");
-						String why = menuResult.getString("ClosedReason");
-						if (why != null && !why.isEmpty()) mazeLore.add(ChatColor.GRAY + why);
-						mazeLore.add(ChatColor.GRAY + "Finishing it won't count until it reopens.");
-						mazeLore.add(null);
-					}
 					mazeLore.add(ChatColor.GREEN + "Times Completed: " + ChatColor.YELLOW + playerMazeCount);
 					mazeLore.add(null);
 					if (playerMazeCount == 0) {
@@ -1418,12 +1412,20 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 			case 47:
 			case 51:
 				if (event.getCurrentItem() != null) {
-					String itemDispName = event.getCurrentItem().getItemMeta().getDisplayName();
-					int pageNumber = itemDispName.charAt(itemDispName.length() - 1) - '0';
+					String itemDispName = ChatColor.stripColor(event.getCurrentItem().getItemMeta().getDisplayName());
+					// page number = the digits at the end ("Go to Page 12"); the old code only read one digit
+					int pageNumber = Integer.parseInt(itemDispName.replaceAll("^.*?(\\d+)$", "$1"));
 					RunicParadise.showRunicCarnivalMenu_Explorers((Player) event.getWhoClicked(), pageNumber);
 				}
 
 				break;
+			case 49: {
+				Player who = (Player) event.getWhoClicked();
+				String cur = EL_SORT.getOrDefault(who.getUniqueId(), "Default");
+				EL_SORT.put(who.getUniqueId(), EL_SORTS.get((EL_SORTS.indexOf(cur) + 1) % EL_SORTS.size()));
+				RunicParadise.showRunicCarnivalMenu_Explorers(who, 1);
+				break;
+			}
 			default:
 				break;
 
@@ -2832,6 +2834,10 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 		}
 	}
 
+	/** Each player's sort choice for the /games Explorer's League menu (kept until restart). */
+	static final Map<UUID, String> EL_SORT = new HashMap<>();
+	static final List<String> EL_SORTS = Arrays.asList("Default", "Unfound first", "Found first", "By world", "By difficulty");
+
 	private static void showRunicCarnivalMenu_Explorers(Player p, int page) {
 		Inventory exploreMenu = Bukkit.createInventory(null, 54,
 				ChatColor.BOLD + "" + ChatColor.GOLD + "Explorer's League");
@@ -2843,19 +2849,34 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 		mainLore.add(ChatColor.YELLOW + "x");
 		mainLore.add(ChatColor.YELLOW + "x");
 
-		int countLocs = 1;
 		int slotTracker = 18;
 		ChatColor textColor;
 		short iconColor;
 		List<String> iconLore = new ArrayList<>();
-		// get all active explore locs and loop through them to build the
-		// inventory
-		for (int i : RunicParadise.explorerLocationsReversed.values()) {
-			// To paginate, only allow 27 locations per page
-			if ((page == 1 && countLocs < 28)
-					|| (page > 1 && countLocs > ((page - 1) * 27) && countLocs < ((page * 27) + 1))) {
+		// 2026-12-08 (Croc): players can sort this list (button in slot 49)
+		String sortMode = EL_SORT.getOrDefault(p.getUniqueId(), "Default");
+		RunicProfile profile = RunicParadise.playerProfiles.get(p.getUniqueId());
+		final Map<Integer, String> worldOf = new HashMap<>();
+		List<Integer> ids = new ArrayList<>();
+		for (Map.Entry<Location, Integer> e : RunicParadise.explorerLocationsReversed.entrySet()) {
+			ids.add(e.getValue());
+			worldOf.put(e.getValue(), e.getKey().getWorld() == null ? "" : e.getKey().getWorld().getName());
+		}
+		java.util.function.ToIntFunction<Integer> found = id -> profile != null && profile.checkPlayerExploration(id) ? 1 : 0;
+		switch (sortMode) {
+			case "Unfound first": ids.sort(Comparator.comparingInt(found)); break;
+			case "Found first": ids.sort(Comparator.comparingInt((Integer id) -> -found.applyAsInt(id))); break;
+			case "By world": ids.sort(Comparator.comparing((Integer id) -> worldOf.get(id).toLowerCase())); break;
+			case "By difficulty": ids.sort(Comparator.comparingInt((Integer id) -> -RunicParadise.explorerDifficulties.getOrDefault(id, 0))); break;
+			default: break; // the order the locations were loaded in
+		}
+		int pages = Math.max(1, (ids.size() + 26) / 27);
+		page = Math.max(1, Math.min(page, pages));
+		// get the locations for this page and build the inventory
+		for (int i : ids.subList((page - 1) * 27, Math.min(ids.size(), page * 27))) {
+			{
 
-				if (RunicParadise.playerProfiles.get(p.getUniqueId()).checkPlayerExploration(i)) {
+				if (profile != null && profile.checkPlayerExploration(i)) {
 					// player completed this location
 					textColor = ChatColor.DARK_GREEN;
 					iconColor = 13;
@@ -2895,8 +2916,6 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 
 				slotTracker++;
 			}
-
-			countLocs++;
 		}
 
 		// handle pagination
@@ -2914,15 +2933,16 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 		tempMeta.setDisplayName(ChatColor.RESET + "" + ChatColor.RED + "Go to Page " + nextPage);
 		nextIcon.setItemMeta(tempMeta);
 
-		if (RunicParadise.explorerLocationsReversed.size() > 27 && page == 1) {
-			exploreMenu.setItem(51, nextIcon);
-		} else if (RunicParadise.explorerLocationsReversed.size() > 54 && page == 2) {
-			exploreMenu.setItem(51, nextIcon);
-		} else if (RunicParadise.explorerLocationsReversed.size() > 81 && page == 3) {
-			exploreMenu.setItem(51, nextIcon);
-		} else if (RunicParadise.explorerLocationsReversed.size() > 108 && page == 4) {
+		if (page < pages) {
 			exploreMenu.setItem(51, nextIcon);
 		}
+
+		ItemStack sortIcon = new ItemStack(Material.COMPARATOR, 1);
+		tempMeta = sortIcon.getItemMeta();
+		tempMeta.setDisplayName(ChatColor.RESET + "" + ChatColor.GOLD + "Sort: " + ChatColor.YELLOW + sortMode);
+		tempMeta.setLore(Arrays.asList(ChatColor.GRAY + String.join(", ", EL_SORTS), ChatColor.YELLOW + "Click to change"));
+		sortIcon.setItemMeta(tempMeta);
+		exploreMenu.setItem(49, sortIcon);
 
 		if (page != 1) {
 			exploreMenu.setItem(47, backIcon);

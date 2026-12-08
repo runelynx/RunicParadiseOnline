@@ -36,7 +36,7 @@ public final class ElytraGuard implements Listener {
 	private static final Component MESSAGE = Component.text("Strong winds force you to lower your wings...", NamedTextColor.GOLD)
 			.decorate(TextDecoration.ITALIC);
 
-	private static final class Zone {
+	static final class Zone {
 		String name, world;
 		double x1, y1, z1, x2, y2, z2;
 
@@ -63,7 +63,15 @@ public final class ElytraGuard implements Listener {
 				if (p.isGliding() && blocked(p)) end(p);
 			}
 		}, 20, 5);
+		// close watch: every tick, only for players the guard recently stopped
+		Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+			if (enabled) watchTick();
+		}, 20, 1);
 	}
+
+	static boolean isEnabled() { return enabled; }
+	static List<Zone> zones() { return new ArrayList<>(zones); }
+	static Set<String> worlds() { return new TreeSet<>(worlds); }
 
 	/** Read the settings (startup and /rpreload). Missing settings use the spec's defaults. */
 	static void load(FileConfiguration c) {
@@ -111,6 +119,37 @@ public final class ElytraGuard implements Listener {
 	private static void end(Player p) {
 		p.setGliding(false);
 		tell(p);
+		watch(p);
+	}
+
+	// ------------------------------------------------------------------ close watch (2026-12-08, Croc)
+	// After the guard blocks or ends a glide, that player is checked EVERY tick for the next 100 ticks, so spamming
+	// the elytra between the 5-tick sweeps no longer gets a partial glide.
+
+	static final int WATCH_TICKS = 100;
+	private static final Map<UUID, Integer> WATCH = new HashMap<>();
+
+	private static void watch(Player p) {
+		WATCH.put(p.getUniqueId(), WATCH_TICKS);
+	}
+
+	private static void watchTick() {
+		if (WATCH.isEmpty()) return;
+		Iterator<Map.Entry<UUID, Integer>> it = WATCH.entrySet().iterator();
+		while (it.hasNext()) {
+			Map.Entry<UUID, Integer> e = it.next();
+			Player p = Bukkit.getPlayer(e.getKey());
+			if (p == null || e.getValue() <= 1) {
+				it.remove();
+				continue;
+			}
+			e.setValue(e.getValue() - 1);
+			if (p.isGliding() && blocked(p)) {
+				p.setGliding(false);
+				tell(p);
+				e.setValue(WATCH_TICKS); // still trying: keep watching
+			}
+		}
 	}
 
 	private static void tell(Player p) {
@@ -129,6 +168,7 @@ public final class ElytraGuard implements Listener {
 		if (blocked(p)) {
 			e.setCancelled(true);
 			tell(p);
+			watch(p);
 		}
 	}
 

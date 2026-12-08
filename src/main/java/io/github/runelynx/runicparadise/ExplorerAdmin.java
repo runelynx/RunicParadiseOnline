@@ -179,6 +179,7 @@ final class ExplorerAdmin implements Listener {
 		String world = "All";       // or a world name
 		String status = "Active";   // Active (enabled+disabled), Enabled, Disabled, Archived
 		String search = null;
+		String sort = "ID";         // ID, World, Name, Difficulty, Most found (2026-12-08)
 		int page = 0;
 	}
 
@@ -202,7 +203,7 @@ final class ExplorerAdmin implements Listener {
 			if (st.search != null && !l.name.toLowerCase().contains(st.search.toLowerCase())) continue;
 			shown.add(l);
 		}
-		shown.sort(Comparator.comparing((Loc l) -> l.world).thenComparing(l -> l.name.toLowerCase()));
+		shown.sort(sorter(st.sort));
 		int pages = Math.max(1, (shown.size() + 44) / 45);
 		st.page = Math.max(0, Math.min(st.page, pages - 1));
 
@@ -261,11 +262,30 @@ final class ExplorerAdmin implements Listener {
 					ExplorerView.toggle(pl);
 					list(pl, st);
 				});
+		g.set(53, Gui.item("COMPARATOR", "&fSort: &b" + st.sort, "&7" + String.join(" → ", SORTS), "&7Click to change"), (pl, t) -> {
+			st.sort = SORTS.get((SORTS.indexOf(st.sort) + 1) % SORTS.size());
+			st.page = 0;
+			list(pl, st);
+		});
 		if (st.page < pages - 1) {
 			g.set(52, Gui.item("SPECTRAL_ARROW", "&fNext page"), (pl, t) -> { st.page++; list(pl, st); });
 		}
 		g.frameRow(5);
 		g.openLater(p);
+	}
+
+	static final List<String> SORTS = Arrays.asList("ID", "World", "Name", "Difficulty", "Most found");
+
+	/** Sort order for the staff EL list. Ties fall back to ID so the order is stable. */
+	static Comparator<Loc> sorter(String mode) {
+		Comparator<Loc> byId = Comparator.comparingInt((Loc l) -> l.id);
+		switch (mode) {
+			case "World": return Comparator.comparing((Loc l) -> l.world.toLowerCase()).thenComparing(byId);
+			case "Name": return Comparator.comparing((Loc l) -> l.name.toLowerCase()).thenComparing(byId);
+			case "Difficulty": return Comparator.comparingInt((Loc l) -> l.radius).thenComparing(byId); // hardest (smallest radius) first
+			case "Most found": return Comparator.comparingInt((Loc l) -> -l.finds).thenComparing(byId);
+			default: return byId;
+		}
 	}
 
 	static ItemStack icon(Loc l) {
