@@ -82,7 +82,7 @@ public class Faith {
 	}
 
 	public static void showFaithMenu(Player p) {
-		Inventory faithInventory = Bukkit.createInventory(null, 45,
+		Inventory faithInventory = RunicMenu.create(RunicMenu.Type.FAITH, 45,
 				ChatColor.BLUE + "Runic " + ChatColor.DARK_AQUA + "Faith " + ChatColor.DARK_GRAY + "Selection Menu");
 
 		ItemStack sun = new ItemStack(Material.RED_SANDSTONE);

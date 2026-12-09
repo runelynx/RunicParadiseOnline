@@ -1512,7 +1512,7 @@ public class RunicProfile {
 
 	public void showKillCountMenu(Player p) {
 
-		Inventory kcMenu = Bukkit.createInventory(null, 54,
+		Inventory kcMenu = RunicMenu.create(RunicMenu.Type.PROFILE_KILLS, 54,
 				ChatColor.DARK_RED + "" + ChatColor.BOLD + "Profile :: Kill Counts");
 
 		// Top line & back buttons
@@ -1922,7 +1922,7 @@ public class RunicProfile {
 	}
 
 	public void showProfileOptionsMenu(Player p) {
-		Inventory poMenu = Bukkit.createInventory(null, 54,
+		Inventory poMenu = RunicMenu.create(RunicMenu.Type.PROFILE_CHAT, 54,
 				ChatColor.DARK_RED + "" + ChatColor.BOLD + "Profile :: Chat Options");
 
 		// Top line & back buttons
@@ -2024,7 +2024,7 @@ public class RunicProfile {
 
 	public void showServerMenu(Player p, Player pSender) {
 
-		Inventory poMenu = Bukkit.createInventory(null, 36,
+		Inventory poMenu = RunicMenu.create(RunicMenu.Type.PROFILE_MAIN, 36,
 				ChatColor.DARK_RED + "" + ChatColor.BOLD + "Profile :: Main Menu :: " + p.getName());
 
 		// Top line & back buttons

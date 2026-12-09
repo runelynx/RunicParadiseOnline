@@ -805,7 +805,7 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 			typePlural = "Parkours";
 			typeSingle = "Parkour";
 		}
-		Inventory puzzleMenu = Bukkit.createInventory(null, 45,
+		Inventory puzzleMenu = RunicMenu.create(puzzleType == 'M' ? RunicMenu.Type.CARNIVAL_MAZES : RunicMenu.Type.CARNIVAL_PARKOURS, 45,
 				ChatColor.DARK_RED + "" + ChatColor.BOLD + "Runic Carnival - " + typePlural);
 
 		ItemMeta meta;
@@ -1233,10 +1233,29 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 
 	@EventHandler
 	public void onInventoryClick(InventoryClickEvent event) {
-
+		// 2026-12-08: menus are identified by their RunicMenu holder, NEVER by title text. Titles collided with
+		// other menus (/rs Explorer's League, EL location "Runic Carnival Freakshow"), contain player/location
+		// names, and can be copied onto any chest with an anvil. See RunicMenu.
+		final RunicMenu.Type menu = RunicMenu.of(event.getView());
+		if (menu == null) {
+			// Slimefun's guide is another plugin's menu, so it can't carry our holder; this old guard only
+			// stops items being taken out of it.
+			String title = event.getView().getTitle();
+			if (title.contains("Slimefun") && title.contains("Guide")) {
+				event.setCancelled(true);
+			}
+			return;
+		}
+		// All our menus are display-only: items never move in or out. Clicks in the player's own inventory
+		// are ignored (getSlot() matched those too, so e.g. your inventory slot 30 could fire a SkyNet teleport).
+		event.setCancelled(true);
+		if (event.getRawSlot() < 0 || event.getRawSlot() >= event.getView().getTopInventory().getSize()
+				|| !(event.getWhoClicked() instanceof Player)) {
+			return;
+		}
 
 		// Runic Profile - Main Menu
-		if (event.getView().getOriginalTitle().contains("Profile :: Main Menu")) {
+		if (menu == RunicMenu.Type.PROFILE_MAIN) {
 			if (event.getSlot() == 10) {
 				// Player wants to open Kill Counts menu
 				// Close the inventory screen
@@ -1258,7 +1277,7 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 
 		} else
 		// Runic Profile - Kill Counts
-		if (event.getView().getTitle().contains("Profile :: Kill Counts")) {
+		if (menu == RunicMenu.Type.PROFILE_KILLS) {
 
 			if (event.getSlot() == 53) {
 				// Player is returning to main menu
@@ -1274,7 +1293,7 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 
 		} else
 		// Runic Profile - Chat Options
-		if (event.getView().getTitle().contains("Profile :: Chat Options")) {
+		if (menu == RunicMenu.Type.PROFILE_CHAT) {
 			event.setCancelled(true);
 			// Only clicks inside the menu (raw slots); getSlot() also matched the player's own inventory
 			int raw = event.getRawSlot();
@@ -1304,7 +1323,7 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 			}
 		} else
 		// Skynet Spawn Menu
-		if (event.getView().getTitle().contains("SkyNet Warp Orb")) {
+		if (menu == RunicMenu.Type.SKYNET) {
 			switch (event.getSlot()) {
 
 			case 30:
@@ -1383,21 +1402,17 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 			}
 			event.setCancelled(true);
 		} else
-		// /games (Carnival) menus, shared handling (2026-11-23):
-		// - clicks in the player's OWN inventory are ignored (getSlot() matched those too, so clicking your hotbar
-		//   while a menu was open could teleport you);
-		// - the beacon at the top of every submenu (slot 4) returns to the main Carnival menu (it did nothing).
-		if ((event.getView().getTitle().contains("Runic Carnival") || event.getView().getTitle().contains("Explorer's League"))
-				&& (event.getRawSlot() < 0 || event.getRawSlot() >= event.getView().getTopInventory().getSize()
-						|| (event.getRawSlot() == 4 && !event.getView().getTitle().contains("Runic Carnival Menu")))) {
-			event.setCancelled(true);
+		// /games (Carnival) submenus (2026-11-23): the beacon at the top (slot 4) returns to the main Carnival menu.
+		// (Clicks in the player's own inventory are already ignored at the top of this handler.)
+		if (event.getRawSlot() == 4 && (menu == RunicMenu.Type.CARNIVAL_MAZES || menu == RunicMenu.Type.CARNIVAL_PARKOURS
+				|| menu == RunicMenu.Type.CARNIVAL_ARENAS || menu == RunicMenu.Type.EXPLORERS)) {
 			if (event.getRawSlot() == 4 && event.getWhoClicked() instanceof Player) {
 				final Player carnivalPlayer = (Player) event.getWhoClicked();
 				Bukkit.getScheduler().runTask(instance, () -> RunicParadise.showRunicCarnivalMenu(carnivalPlayer));
 			}
 		} else
 		// Carnival menu - MAZES
-		if (event.getView().getTitle().contains("Runic Carnival - Mazes")) {
+		if (menu == RunicMenu.Type.CARNIVAL_MAZES) {
 			switch (event.getSlot()) {
 			case 8:
 				// teleport to puzzle Kiosk
@@ -1411,15 +1426,18 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 			event.setCancelled(true);
 		} else
 		// Carnival menu - EXPLORERS
-		if (event.getView().getTitle().contains("Explorer's League")) {
+		if (menu == RunicMenu.Type.EXPLORERS) {
 			switch (event.getSlot()) {
 			case 47:
 			case 51:
-				if (event.getCurrentItem() != null) {
+				if (event.getCurrentItem() != null && event.getCurrentItem().hasItemMeta()) {
 					String itemDispName = ChatColor.stripColor(event.getCurrentItem().getItemMeta().getDisplayName());
-					// page number = the digits at the end ("Go to Page 12"); the old code only read one digit
-					int pageNumber = Integer.parseInt(itemDispName.replaceAll("^.*?(\\d+)$", "$1"));
-					RunicParadise.showRunicCarnivalMenu_Explorers((Player) event.getWhoClicked(), pageNumber);
+					// page number = the digits at the end ("Go to Page 12"); anything else (an empty slot's
+					// filler) is ignored instead of throwing NumberFormatException
+					java.util.regex.Matcher pageMatch = java.util.regex.Pattern.compile("(\\d+)$").matcher(itemDispName);
+					if (pageMatch.find()) {
+						RunicParadise.showRunicCarnivalMenu_Explorers((Player) event.getWhoClicked(), Integer.parseInt(pageMatch.group(1)));
+					}
 				}
 
 				break;
@@ -1439,7 +1457,7 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 			event.setCancelled(true);
 		} else
 		// Carnival menu - PARKOURS
-		if (event.getView().getTitle().contains("Runic Carnival - Parkours")) {
+		if (menu == RunicMenu.Type.CARNIVAL_PARKOURS) {
 			switch (event.getSlot()) {
 			case 17:
 				// teleport to puzzle Kiosk
@@ -1452,7 +1470,7 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 			event.setCancelled(true);
 		} else
 		// Carnival menu - ARENAS
-		if (event.getView().getTitle().contains("Runic Carnival - Arenas")) {
+		if (menu == RunicMenu.Type.CARNIVAL_ARENAS) {
 			switch (event.getSlot()) {
 			case 20:
 				// teleport to paintball entry
@@ -1493,7 +1511,7 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 
 			}
 			event.setCancelled(true);
-		} else if (event.getView().getTitle().contains("Runic Carnival Menu")) {
+		} else if (menu == RunicMenu.Type.CARNIVAL_MAIN) {
 			switch (event.getSlot()) {
 			case 19:
 				// teleport to info center
@@ -1545,15 +1563,8 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 			event.setCancelled(true);
 		} else
 
-		// handle Slimefun inventory; initial 1.9 allows players to take the
-		// items, so stop them!
-		if (event.getView().getTitle().contains("Slimefun") && event.getView().getTitle().contains("Guide")) {
-
-			event.setCancelled(true);
-		} else
-
-		// handle faith inventory
-		if (event.getView().getTitle().contains("Runic") && event.getView().getTitle().contains("Faith")) {
+		// handle faith inventory (the Slimefun guide guard moved to the top: it isn't one of our menus)
+		if (menu == RunicMenu.Type.FAITH) {
 
 			event.setCancelled(true);
 
@@ -1649,6 +1660,21 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 				Bukkit.getScheduler().runTask(RunicParadise.getInstance(), (Runnable) clicker::closeInventory);
 				getServer().dispatchCommand(getServer().getConsoleSender(),
 						"faith enable " + event.getWhoClicked().getName() + " " + faith);
+			}
+		}
+	}
+
+	/** Our menus are display-only: a drag that touches any menu slot would drop items into it. */
+	@EventHandler
+	public void onInventoryDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+		if (RunicMenu.of(event.getView()) == null) {
+			return;
+		}
+		int topSize = event.getView().getTopInventory().getSize();
+		for (int raw : event.getRawSlots()) {
+			if (raw < topSize) {
+				event.setCancelled(true);
+				return;
 			}
 		}
 	}
@@ -2698,7 +2724,7 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 	}
 
 	static void showRunicCarnivalMenu(Player p) {
-		Inventory carnivalMenu = Bukkit.createInventory(null, 45,
+		Inventory carnivalMenu = RunicMenu.create(RunicMenu.Type.CARNIVAL_MAIN, 45,
 				ChatColor.DARK_RED + "" + ChatColor.BOLD + "Runic Carnival Menu");
 
 		ItemMeta meta;
@@ -2869,7 +2895,7 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 	}
 
 	private static void showRunicCarnivalMenu_Explorers(Player p, int page) {
-		Inventory exploreMenu = Bukkit.createInventory(null, 54,
+		Inventory exploreMenu = RunicMenu.create(RunicMenu.Type.EXPLORERS, 54,
 				ChatColor.BOLD + "" + ChatColor.GOLD + "Explorer's League");
 
 		ItemMeta meta;
@@ -2947,7 +2973,7 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 	}
 
 	private static void showRunicCarnivalMenu_BattleTower(Player p) {
-		Inventory carnivalMenu = Bukkit.createInventory(null, 45,
+		Inventory carnivalMenu = RunicMenu.create(RunicMenu.Type.CARNIVAL_ARENAS, 45,
 				ChatColor.DARK_RED + "" + ChatColor.BOLD + "Runic Carnival - Arenas");
 
 		ItemMeta meta;
@@ -3212,7 +3238,7 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 	}
 
 	private static void showSpawnSkynetMenu(Player p) {
-		Inventory skynetMenu = Bukkit.createInventory(null, 45,
+		Inventory skynetMenu = RunicMenu.create(RunicMenu.Type.SKYNET, 45,
 				ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "SkyNet Warp Orb");
 
 		ItemMeta meta;
