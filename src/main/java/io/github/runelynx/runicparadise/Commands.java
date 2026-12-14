@@ -1631,6 +1631,8 @@ public class Commands implements CommandExecutor {
     	String jobTally = "";
 
     	if (!silent) {
+			// 2026-12-14 (Croc's Jobs plan): context line first
+			RunicMessaging.sendMessage(p, RunicFormat.EMPTY, ChatColor.WHITE + "These are the jobs available to you, sufficiently qualified for jobs are in green, and insufficient in red.");
 			RunicMessaging.sendMessage(p, RunicFormat.EMPTY, ChatColor.YELLOW + "*** Tier 2 Jobs ***");
 		}
 
@@ -1646,7 +1648,7 @@ public class Commands implements CommandExecutor {
 		if (!silent) {
 			RunicMessaging.sendMessage(p, RunicFormat.EMPTY, jobTally);
 			jobTally = "";
-			RunicMessaging.sendMessage(p, RunicFormat.EMPTY, ChatColor.RED + "*** Tier 3 Jobs ***");
+			RunicMessaging.sendMessage(p, RunicFormat.EMPTY, ChatColor.GOLD + "*** Tier 3 Jobs ***");   // was RED (2026-12-14, Croc)
 		}
 
 		jobTally += (rpJobsCommandQualifyLogic2(p, "Warlock", "Conjurer", "Biologist") ? ChatColor.GREEN + "Warlock "  : ChatColor.RED + "Warlock ");
