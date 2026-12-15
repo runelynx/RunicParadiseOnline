@@ -31,12 +31,11 @@ final class GamesAdmin {
 		int id; String name; String type; int karma, tokens, souls, cash; double repeat; boolean chest; boolean announce;
 		int chestX, chestY, chestZ; int completions; int players; long last;
 		boolean closed; String closedReason; String changedBy; long changedAt;
+		int carnival; boolean special;   // spec #8: Carnival Points for a first finish, "Special Reward!" flag
 	}
 
 	// ------------------------------------------------------------------ open / closed (2026-11-26)
-
-	/** Set while staff "Give completion" runs, so a closed game can still be paid out deliberately. */
-	static boolean override = false;
+	// (Spec #8, 2026-12-15: the staff-give override that paid out closed games was removed; give now refuses them.)
 
 	/** Games some rank promotions require by ID (see Ranks.java); closing them makes those players wait. */
 	static final Set<Integer> RANK_REQUIRED = new HashSet<>(Arrays.asList(1, 2, 4, 5, 6));
@@ -116,6 +115,8 @@ final class GamesAdmin {
 				g.closedReason = rs.getString("ClosedReason");
 				g.changedBy = rs.getString("StatusChangedBy");
 				g.changedAt = rs.getLong("StatusChangedAt");
+				g.carnival = rs.getInt("CarnivalPoints");
+				g.special = rs.getInt("SpecialReward") == 1;
 				l.add(g);
 			}
 		} catch (SQLException e) {
@@ -149,7 +150,9 @@ final class GamesAdmin {
 
 	static List<String> rewardLore(Game g) {
 		List<String> l = new ArrayList<>();
-		l.add("&7Rewards: &f" + g.tokens + " &7tokens, &f" + g.souls + " &7souls, &f" + g.karma + " &7karma, &f" + g.cash + " &7cash");
+		// spec #8: Carnival Points first, legacy rewards on their own line
+		l.add("&7Rewards: &f" + g.carnival + " &7Carnival Points, &f" + g.cash + " &7cash" + (g.special ? " &6&o(Special Reward!)" : ""));
+		l.add("&8(Legacy Rewards: T:" + g.tokens + ", S:" + g.souls + ", K:" + g.karma + ")");
 		l.add("&7Repeat completions pay &f" + Math.round(g.repeat * 100) + "% &7of the cash" + (g.chest ? ", &fchest reward" : ""));
 		return l;
 	}
@@ -253,10 +256,20 @@ final class GamesAdmin {
 		head.removeIf(java.util.Objects::isNull);
 		gui.set(4, Gui.item(icon(g), "&b&l" + g.name, head), null);
 
-		reward(gui, 19, "SUNFLOWER", "Tokens", "TokenReward", g.tokens, g, edit);
-		reward(gui, 20, "SOUL_LANTERN", "Souls", "SoulReward", g.souls, g, edit);
-		reward(gui, 21, "GOLDEN_APPLE", "Karma", "KarmaReward", g.karma, g, edit);
+		// spec #8: tokens / souls / karma moved to the "Old Rewards" sub-menu
+		gui.set(19, Gui.item("CHEST_MINECART", "&fOld Rewards", "&7Tokens: &f" + g.tokens + "  &7Souls: &f" + g.souls + "  &7Karma: &f" + g.karma,
+				"&7Still paid silently on finishes;", "&7hidden from players.", "&eClick to view" + (edit ? " / edit" : "")), (pl, t) -> oldRewards(pl, g.id));
+		reward(gui, 20, "FIREWORK_STAR", "Carnival Points", "CarnivalPoints", g.carnival, g, edit, "&7Counted once per player (first finish)");
+		gui.set(21, Gui.item(g.special ? "NETHER_STAR" : "GRAY_DYE", "&fSpecial Reward!: " + (g.special ? "&ayes" : "&7no"),
+				"&7Shows an italic \"Special Reward!\"", "&7line in /games.", edit ? "&eClick to switch" : null), edit ? (pl, t) -> {
+			write("UPDATE rp_RunicGames SET SpecialReward = ? WHERE ID = ?", g.special ? 0 : 1, g.id);
+			Audit.log(pl, "game edit", "#" + g.id + " " + g.name + " special reward " + (g.special ? "on -> off" : "off -> on"));
+			detail(pl, g.id);
+		} : null);
 		reward(gui, 22, "GOLD_INGOT", "Cash", "CashReward", g.cash, g, edit);
+		gui.set(31, Gui.item("CHEST", "&fReward chest: " + (g.chest ? "&f" + g.chestX + " " + g.chestY + " " + g.chestZ : "&7None Set"),
+				"&7Its contents drop for a first finish", "&7(world: RunicSky).", edit ? "&eClick to set x y z, or none" : null),
+				edit ? (pl, t) -> ChatPrompt.ask(pl, "Reward chest for " + g.name + ": x y z (RunicSky), or none", txt -> setChest(pl, g, txt.trim())) : null);
 		gui.set(23, Gui.item("CLOCK", "&fRepeat cash: &e" + Math.round(g.repeat * 100) + "%", "&7Share of the cash paid for", "&7finishing again",
 				edit ? "&eClick to change" : null), edit ? (pl, t) -> ChatPrompt.ask(pl, "Repeat cash share in % (0-100) for " + g.name, txt -> {
 			if (!txt.trim().matches("\\d{1,3}") || Integer.parseInt(txt.trim()) > 100) { Ui.error(pl, "Use 0-100."); return; }
@@ -294,7 +307,9 @@ final class GamesAdmin {
 		});
 		gui.set(29, Gui.item("SPYGLASS", "&fLook up a player", "&7Their record for this game,", "&7with give / reset buttons"),
 				(pl, t) -> ChatPrompt.ask(pl, "Player name to look up for " + g.name, name -> playerForGame(pl, name.trim(), g.id)));
-		gui.set(30, Gui.item("EMERALD", "&fGive a completion", "&7Pays this game's rewards to an", "&7online player, exactly like the", "&7finish command block"),
+		if (g.closed) {
+			gui.set(30, Gui.item("BARRIER", "&7Give a completion", "&c" + g.name + " is closed;", "&creopen it first."), null);
+		} else gui.set(30, Gui.item("EMERALD", "&fGive a completion", "&7Pays this game's rewards to an", "&7online player, exactly like the", "&7finish command block"),
 				(pl, t) -> StaffMenu.pickPlayer(pl, "&8" + g.name + ": give to", target ->
 						Confirm.menu(pl, "Give " + target.getName() + " a " + g.name + " completion", giveLore(g),
 								() -> giveCompletion(pl, target.getName(), g), () -> detail(pl, g.id)), () -> detail(pl, g.id)));
@@ -315,16 +330,65 @@ final class GamesAdmin {
 	}
 
 	private static void reward(Gui gui, int slot, String icon, String label, String column, int value, Game g, boolean edit) {
-		gui.set(slot, Gui.item(icon, "&f" + label + ": &e" + value, "&7Paid on every finish", edit ? "&eClick to change" : null),
-				edit ? (pl, t) -> ChatPrompt.ask(pl, "New " + label.toLowerCase() + " reward for " + g.name + " (now " + value + ")", txt -> {
-					if (!txt.trim().matches("\\d{1,9}")) { Ui.error(pl, "Use a whole number, 0 or more."); return; }
-					int v = Integer.parseInt(txt.trim());
-					Confirm.menu(pl, "Set " + g.name + " " + label.toLowerCase() + " to " + v, Collections.singletonList("&7Was " + value + "."), () -> {
-						write("UPDATE rp_RunicGames SET " + column + " = ? WHERE ID = ?", v, g.id);
-						Audit.log(pl, "game edit", "#" + g.id + " " + g.name + " " + label.toLowerCase() + " " + value + " -> " + v);
-						detail(pl, g.id);
-					}, () -> detail(pl, g.id));
-				}) : null);
+		reward(gui, slot, icon, label, column, value, g, edit, "&7Paid on every finish");
+	}
+
+	private static void reward(Gui gui, int slot, String icon, String label, String column, int value, Game g, boolean edit, String hint) {
+		reward(gui, slot, icon, label, column, value, g, edit, hint, () -> null);
+	}
+
+	/** back: which menu to reopen afterwards (null supplier result = the detail menu). */
+	private static void reward(Gui gui, int slot, String icon, String label, String column, int value, Game g, boolean edit, String hint,
+							   java.util.function.Supplier<Runnable> backOverride) {
+		gui.set(slot, Gui.item(icon, "&f" + label + ": &e" + value, hint, edit ? "&eClick to change" : null),
+				edit ? (pl, t) -> {
+					Runnable back = backOverride.get() != null ? backOverride.get() : () -> detail(pl, g.id);
+					ChatPrompt.ask(pl, "New " + label.toLowerCase() + " reward for " + g.name + " (now " + value + ")", txt -> {
+						if (!txt.trim().matches("\\d{1,9}")) { Ui.error(pl, "Use a whole number, 0 or more."); return; }
+						int v = Integer.parseInt(txt.trim());
+						Confirm.menu(pl, "Set " + g.name + " " + label.toLowerCase() + " to " + v, Collections.singletonList("&7Was " + value + "."), () -> {
+							write("UPDATE rp_RunicGames SET " + column + " = ? WHERE ID = ?", v, g.id);
+							Audit.log(pl, "game edit", "#" + g.id + " " + g.name + " " + label.toLowerCase() + " " + value + " -> " + v);
+							back.run();
+						}, back);
+					});
+				} : null);
+	}
+
+	/** Spec #8: tokens / souls / karma, still paid silently on finishes, edited here (same behaviour as before). */
+	static void oldRewards(Player p, int id) {
+		Game g = get(id);
+		if (g == null) { list(p); return; }
+		boolean edit = p.hasPermission(EDIT_PERM);
+		Gui gui = new Gui(3, "&8#" + g.id + " &0Old Rewards");
+		reward(gui, 11, "SUNFLOWER", "Tokens", "TokenReward", g.tokens, g, edit, "&7Paid silently on every finish", () -> () -> oldRewards(p, g.id));
+		reward(gui, 13, "SOUL_LANTERN", "Souls", "SoulReward", g.souls, g, edit, "&7Paid silently on every finish", () -> () -> oldRewards(p, g.id));
+		reward(gui, 15, "GOLDEN_APPLE", "Karma", "KarmaReward", g.karma, g, edit, "&7Paid silently on every finish", () -> () -> oldRewards(p, g.id));
+		gui.set(18, Gui.item("ARROW", "&7« Back to " + g.name), (pl, t) -> detail(pl, g.id));
+		gui.frameRow(0).frameRow(2);
+		gui.openLater(p);
+	}
+
+	/** Spec #8: "x y z" sets the chest (ChestReward = 1), "none" clears it. World stays RunicSky. */
+	static void setChest(Player p, Game g, String txt) {
+		if (txt.equalsIgnoreCase("none")) {
+			write("UPDATE rp_RunicGames SET ChestReward = 0 WHERE ID = ?", g.id);
+			Audit.log(p, "game edit", "#" + g.id + " " + g.name + " reward chest " + (g.chest ? g.chestX + " " + g.chestY + " " + g.chestZ : "none") + " -> none");
+			Ui.ok(p, g.name + " has no reward chest now.");
+			detail(p, g.id);
+			return;
+		}
+		String[] xyz = txt.split("\\s+");
+		if (xyz.length != 3 || !xyz[0].matches("-?\\d{1,8}") || !xyz[1].matches("-?\\d{1,4}") || !xyz[2].matches("-?\\d{1,8}")) {
+			Ui.error(p, "Use three whole numbers \"x y z\", or none.");
+			detail(p, g.id);
+			return;
+		}
+		int x = Integer.parseInt(xyz[0]), y = Integer.parseInt(xyz[1]), z = Integer.parseInt(xyz[2]);
+		write("UPDATE rp_RunicGames SET ChestReward = 1, ChestLocationX = ?, ChestLocationY = ?, ChestLocationZ = ? WHERE ID = ?", x, y, z, g.id);
+		Audit.log(p, "game edit", "#" + g.id + " " + g.name + " reward chest " + (g.chest ? g.chestX + " " + g.chestY + " " + g.chestZ : "none") + " -> " + x + " " + y + " " + z);
+		Ui.ok(p, g.name + " reward chest set to " + x + " " + y + " " + z + " (RunicSky).");
+		detail(p, g.id);
 	}
 
 	// ------------------------------------------------------------------ chat views and actions
@@ -424,22 +488,21 @@ final class GamesAdmin {
 	}
 
 	static List<String> giveLore(Game g) {
-		List<String> l = new ArrayList<>(rewardLore(g));
-		if (g.closed) l.add("&e⚠ This game is closed; this staff give still pays.");
-		return l;
+		return new ArrayList<>(rewardLore(g));
 	}
 
+	/** Spec #8 (2026-12-15): refuses a closed game (the old override that paid closed games out is gone). */
 	static void giveCompletion(CommandSender s, String player, Game g) {
+		Game now = get(g.id);
+		if (now != null && now.closed) {
+			Ui.error(s, g.name + " is closed; reopen it first.");
+			return;
+		}
 		if (Bukkit.getPlayerExact(player) == null) {
 			Ui.error(s, player + " must be online.");
 			return;
 		}
-		override = true; // staff deliberately paying out, even if the game is closed
-		try {
-			Bukkit.dispatchCommand(s, "rptokens mazewin " + player + " " + g.id);
-		} finally {
-			override = false;
-		}
+		Bukkit.dispatchCommand(s, "rptokens mazewin " + player + " " + g.id);
 		Audit.log(s, "game completion given", player + " " + g.name + " (#" + g.id + ")");
 	}
 
@@ -511,6 +574,10 @@ final class GamesAdmin {
 				}
 				return;
 			case "give":
+				if (g.closed) {
+					Ui.error(s, g.name + " is closed; reopen it first.");
+					return;
+				}
 				Confirm.ask(s, "Give " + a[1] + " a " + g.name + " completion (pays its rewards)", () -> giveCompletion(s, a[1], g));
 				return;
 			case "open":

@@ -3181,7 +3181,7 @@ public class Commands implements CommandExecutor {
 
 		RunicPlayerBukkit targetPlayer = new RunicPlayerBukkit(p.getUniqueId());
 		int newBalance = targetPlayer.getPlayerTokenBalance() + tokenReward;
-		targetPlayer.setPlayerTokenBalance(newBalance);
+		targetPlayer.setPlayerTokenBalanceSilently(newBalance); // spec #8: legacy tokens still paid, silently
 
 		RunicMessaging.sendMessage(p, RunicMessaging.RunicFormat.EXPLORER,
 				"Congratulations! You found " + RunicParadise.explorerIDs.get(locID));

@@ -336,7 +336,8 @@ final class ExplorerAdmin implements Listener {
 		lore.add("&7Difficulty: " + l.diffColor() + l.difficulty());
 		lore.add("&7Find radius: &f" + l.radius);
 		if (l.hint != null) lore.add("&7Hint: &f" + l.hint);
-		lore.add("&7Reward: &f" + l.reward + " tokens");
+		lore.add("&7Carnival Points: &e" + CarnivalPoints.elPoints(l.level) + " &8(from difficulty)");   // spec #8
+		lore.add("&8Old reward: " + l.reward + " tokens");
 		if (l.prereq > 0) {
 			Loc pr = CACHE.get(l.prereq);
 			lore.add("&7Needs first: &f#" + l.prereq + (pr == null ? "" : " " + pr.name));
@@ -386,6 +387,20 @@ final class ExplorerAdmin implements Listener {
 	}
 
 	// ------------------------------------------------------------------ detail menu
+
+	/** Spec #8: the token reward controls (staged like before; saved with "Save changes" in the detail menu). */
+	static void oldRewards(Player p, Loc l, int reward, int radius) {
+		Gui g = new Gui(3, "&8#" + l.id + " &0Old Rewards");
+		g.set(11, Gui.item("RED_STAINED_GLASS_PANE", "&cReward -10"), (pl, t) -> oldRewards(pl, l, Math.max(0, reward - 10), radius));
+		g.set(12, Gui.item("PINK_STAINED_GLASS_PANE", "&cReward -1"), (pl, t) -> oldRewards(pl, l, Math.max(0, reward - 1), radius));
+		g.set(13, Gui.item("SUNFLOWER", "&6Token reward: &f" + reward + (reward != l.reward ? " &e(was " + l.reward + ")" : ""),
+				"&7Paid silently on a find.", "&7Save it with \"Save changes\"", "&7back in the location menu."), null);
+		g.set(14, Gui.item("LIME_STAINED_GLASS_PANE", "&aReward +1"), (pl, t) -> oldRewards(pl, l, reward + 1, radius));
+		g.set(15, Gui.item("GREEN_STAINED_GLASS_PANE", "&aReward +10"), (pl, t) -> oldRewards(pl, l, reward + 10, radius));
+		g.set(18, Gui.item("ARROW", "&7« Back to #" + l.id + (reward != l.reward ? " &e(unsaved)" : "")), (pl, t) -> detail(pl, l, reward, radius));
+		g.frameRow(0).frameRow(2);
+		g.openLater(p);
+	}
 
 	/** reward/radius are staged in the menu and saved together with "Save changes" (one audit line). */
 	static void detail(Player p, Loc l, Integer stagedReward, Integer stagedRadius) {
@@ -441,12 +456,11 @@ final class ExplorerAdmin implements Listener {
 		g.set(25, Gui.item(viewing ? "ENDER_EYE" : "ENDER_PEARL", "&fView mode: " + (viewing ? "&aON" : "&7off"), "&eClick to toggle"),
 				(pl, t) -> { ExplorerView.toggle(pl); detail(pl, l, stagedReward, stagedRadius); });
 
-		// reward
-		g.set(28, Gui.item("RED_STAINED_GLASS_PANE", "&cReward -10"), (pl, t) -> detail(pl, l, Math.max(0, reward - 10), radius));
-		g.set(29, Gui.item("PINK_STAINED_GLASS_PANE", "&cReward -1"), (pl, t) -> detail(pl, l, Math.max(0, reward - 1), radius));
-		g.set(30, Gui.item("SUNFLOWER", "&6Reward: &f" + reward + " tokens" + (reward != l.reward ? " &e(was " + l.reward + ")" : "")), null);
-		g.set(31, Gui.item("LIME_STAINED_GLASS_PANE", "&aReward +1"), (pl, t) -> detail(pl, l, reward + 1, radius));
-		g.set(32, Gui.item("GREEN_STAINED_GLASS_PANE", "&aReward +10"), (pl, t) -> detail(pl, l, reward + 10, radius));
+		// spec #8: Carnival Points (read-only, from difficulty); the token reward lives under "Old Rewards"
+		g.set(29, Gui.item("CHEST_MINECART", "&fOld Rewards", "&7Token reward: &f" + reward + (reward != l.reward ? " &e(was " + l.reward + ")" : ""),
+				"&7Still paid silently on a find.", "&eClick to view / change"), (pl, t) -> oldRewards(pl, l, reward, radius));
+		g.set(31, Gui.item("FIREWORK_STAR", "&dCarnival Points: &e" + CarnivalPoints.elPoints(l.level),
+				"&7From difficulty: Easy 2, Medium 3, Hard 4.", "&8Change the difficulty to change it."), null);
 		// find radius (how close players must get; spec #5: separate from the difficulty level)
 		g.set(33, Gui.item("RED_STAINED_GLASS_PANE", "&cRadius -1", "&7smaller find radius"), (pl, t) -> detail(pl, l, reward, Math.max(1, radius - 1)));
 		g.set(34, Gui.item("TARGET", "&eFind radius: &f" + radius
@@ -678,7 +692,8 @@ final class ExplorerAdmin implements Listener {
 				if (loc.hint != null) CoreActions.row(s, "Hint", loc.hint);
 				CoreActions.row(s, "Find radius", loc.radius + " (found within " + loc.radius + ", green " + 2 * loc.radius + ", yellow "
 						+ 4 * loc.radius + ", red " + 6 * loc.radius + ")");
-				CoreActions.row(s, "Reward", loc.reward + " tokens");
+				CoreActions.row(s, "Carnival Points", CarnivalPoints.elPoints(loc.level) + " (from difficulty)");   // spec #8
+				CoreActions.row(s, "Old reward", loc.reward + " tokens");
 				CoreActions.row(s, "Needs first", loc.prereq > 0 ? "#" + loc.prereq : "none");
 				CoreActions.row(s, "Found by", loc.finds + " player(s)");
 				Component btns = Component.text("   ");

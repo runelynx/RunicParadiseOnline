@@ -38,6 +38,7 @@ final class StaffModule {
 		FaithAdmin.register();
 		RaffleAdmin.register();
 		GamesAdmin.register();
+		CarnivalPoints.register(); // spec #8: /rs carnival (Players) and Carnival Point Logics (Events & Games)
 		FaithSystemAdmin.register();
 		ElytraZonesAdmin.register(); // 2026-12-08 (Croc): elytra guard zones
 
@@ -291,7 +292,10 @@ final class StaffModule {
 					return out;
 				}
 				out.add(CoreActions.fields("Faith", nz(rs.getString("ActiveFaith"), "none"), "Staff rank", nz(rs.getString("StaffRank"), "none")));
-				out.add(CoreActions.fields("Tokens", rs.getInt("Tokens"), "Souls", rs.getInt("SoulCount"), "Karma", rs.getInt("Karma")));
+				// Spec #8 (2026-12-15): Carnival Points line; legacy currencies relabelled
+				out.add(CarnivalPoints.cardLine(op));
+				out.add(Component.text("Legacy reward totals: ", NamedTextColor.GRAY)
+						.append(CoreActions.fields("Tokens", rs.getInt("Tokens"), "Souls", rs.getInt("SoulCount"), "Karma", rs.getInt("Karma"))));
 				out.add(CoreActions.fields("Votes", rs.getInt("Votes"), "Nominations", rs.getInt("IsNominated"),
 						"Chat colour", chatColour(op, rs.getString("ChatColor"))));
 				out.add(CoreActions.fields("Explorer's League", rs.getInt("ELFinds") + " found"));

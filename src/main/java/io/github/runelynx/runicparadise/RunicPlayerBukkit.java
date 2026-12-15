@@ -778,6 +778,46 @@ public class RunicPlayerBukkit {
 		}
 	}
 
+	/**
+	 * Spec #8 (2026-12-15): same as {@link #adjustPlayerKarma(int)} but without the chat message. Used only for the
+	 * legacy maze/parkour payouts now that karma is hidden from players; the original stays for /rptokens, daily karma etc.
+	 */
+	public boolean adjustPlayerKarmaSilently(int change) {
+		MySQL MySQL = RunicUtilities.getMysqlFromPlugin(instance);
+		try {
+			Connection d = MySQL.openConnection();
+			Statement statement = d.createStatement();
+			statement.executeUpdate("UPDATE `rp_PlayerInfo` SET Karma=Karma+" + change + " WHERE PlayerName='" + this.playerName + "';");
+			d.close();
+			this.karma = this.karma + change;
+			return true;
+		} catch (SQLException e) {
+			getLogger().log(Level.SEVERE, "Failed silent karma update (change " + this.playerName + " by " + change + ") because: " + e.getMessage());
+			return false;
+		}
+	}
+
+	/**
+	 * Spec #8 (2026-12-15): same as {@link #setPlayerTokenBalance(int)} but without the chat message (lifetime tokens
+	 * are still counted). Used only for the legacy maze/parkour and Explorer's League payouts.
+	 */
+	public boolean setPlayerTokenBalanceSilently(int newBalance) {
+		MySQL MySQL = RunicUtilities.getMysqlFromPlugin(instance);
+		int lifetimeBalanceIncrement = newBalance - this.tokenBalance;
+		try {
+			Connection connection = MySQL.openConnection();
+			Statement statement = connection.createStatement();
+			statement.executeUpdate("UPDATE `rp_PlayerInfo` SET Tokens='" + newBalance + "' WHERE PlayerName='" + this.playerName + "';");
+			connection.close();
+			this.tokenBalance = newBalance;
+			this.setPlayerLifetimeTokens(lifetimeBalanceIncrement);
+			return true;
+		} catch (SQLException e) {
+			getLogger().log(Level.SEVERE, "Failed silent tokenbalance update (change " + this.playerName + " to " + newBalance + ") because: " + e.getMessage());
+			return false;
+		}
+	}
+
 	public boolean adjustPlayerKarma(int change) {
 		MySQL MySQL = RunicUtilities.getMysqlFromPlugin(instance);
 

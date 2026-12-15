@@ -1068,6 +1068,7 @@ public class RunicProfile {
 			int prizeSouls = 0;
 			int prizeRunics = 0;
 			int prizeTokens = 0;
+			int prizeCarnival = 0; // spec #8: Carnival Points for a first finish
 			double prizeAdjust = 1;
 
 			if (!mzResult.isBeforeFirst()) {
@@ -1081,8 +1082,9 @@ public class RunicProfile {
 			} else {
 				// results found!
 				mzResult.next();
-				// 2026-11-26: a game closed by staff (/rs games) neither counts nor pays; staff "Give completion" overrides.
-				if ("Closed".equalsIgnoreCase(mzResult.getString("Status")) && !GamesAdmin.override) {
+				// 2026-11-26: a game closed by staff (/rs games) neither counts nor pays.
+				// (Spec #8, 2026-12-15: the staff-give override is gone; /rs games give now refuses closed games.)
+				if ("Closed".equalsIgnoreCase(mzResult.getString("Status"))) {
 					p.sendMessage(GamesAdmin.closedText(mzResult.getString("GameName"), mzResult.getString("ClosedReason"), true));
 					connection.close();
 					return;
@@ -1092,6 +1094,7 @@ public class RunicProfile {
 				prizeRunics = mzResult.getInt("CashReward");
 				prizeTokens = mzResult.getInt("TokenReward");
 				prizeAdjust = mzResult.getDouble("CashRepeatAdjust");
+				prizeCarnival = mzResult.getInt("CarnivalPoints");
 			}
 			io.github.runelynx.runicuniverse.fx.RunicFX.event(p, "MAZE_FINISH"); // 2026-11-28 RunicFX: effect + reward rules
 
@@ -1110,15 +1113,16 @@ public class RunicProfile {
 
 				RunicPlayerBukkit target = new RunicPlayerBukkit(p.getUniqueId());
 
+				// Spec #8 (2026-12-15): tokens, souls and karma are still paid, but silently (hidden from players).
 				if (prizeKarma > 0) {
-					new RunicPlayerBukkit(p.getUniqueId()).adjustPlayerKarma((int) (prizeKarma * 1));
+					new RunicPlayerBukkit(p.getUniqueId()).adjustPlayerKarmaSilently((int) (prizeKarma * 1));
 				}
 				if (prizeTokens > 0) {
-					target.setPlayerTokenBalance(target.getPlayerTokenBalance() + (int) (prizeTokens * 1));
+					target.setPlayerTokenBalanceSilently(target.getPlayerTokenBalance() + (int) (prizeTokens * 1));
 				}
 				if (prizeSouls > 0) {
 					target.setPlayerSouls(target.getPlayerSouls() + (int) (prizeSouls * 1));
-					p.sendMessage(ChatColor.GREEN + "You gained " + prizeSouls + " souls!");
+					// p.sendMessage(ChatColor.GREEN + "You gained " + prizeSouls + " souls!");  // spec #8: hidden
 				}
 				if (prizeRunics > 0) {
 					RunicParadise.economy.depositPlayer(p, (int) (prizeRunics * 1));
@@ -1181,6 +1185,9 @@ public class RunicProfile {
 						p.sendMessage(ChatColor.RED + "Error: Reward chest world not found. Please notify an admin.");
 					}
 				}
+
+				// Spec #8: first finish -> recalculate and announce the Carnival Points earned (only if the game gives any)
+				CarnivalPoints.earned(p, prizeCarnival);
 
 				if (mzResult.getInt("AnnounceFirstCompletion") == 1) {
 					for (Player q : Bukkit.getOnlinePlayers()) {
@@ -1276,16 +1283,17 @@ public class RunicProfile {
 
 					RunicPlayerBukkit target = new RunicPlayerBukkit(p.getUniqueId());
 
+					// Spec #8 (2026-12-15): legacy rewards still paid, silently.
 					if (prizeKarma > 0) {
-						new RunicPlayerBukkit(p.getUniqueId()).adjustPlayerKarma((int) (prizeKarma * prizeAdjust));
+						new RunicPlayerBukkit(p.getUniqueId()).adjustPlayerKarmaSilently((int) (prizeKarma * prizeAdjust));
 					}
 					if (prizeTokens > 0) {
-						target.setPlayerTokenBalance(
+						target.setPlayerTokenBalanceSilently(
 								target.getPlayerTokenBalance() + (int) (prizeTokens * prizeAdjust));
 					}
 					if (prizeSouls > 0) {
 						target.setPlayerSouls(target.getPlayerSouls() + (int) (prizeSouls * prizeAdjust));
-						p.sendMessage(ChatColor.GREEN + "You gained " + ((int) (prizeSouls * prizeAdjust)) + " souls!");
+						// p.sendMessage(ChatColor.GREEN + "You gained " + ((int) (prizeSouls * prizeAdjust)) + " souls!");  // spec #8: hidden
 					}
 					if (prizeRunics > 0) {
 						RunicParadise.economy.depositPlayer(p, (int) (prizeRunics * prizeAdjust));
@@ -1386,6 +1394,8 @@ public class RunicProfile {
 			this.incrementExplorerCompletion();
 			TitleAPI.sendFullTitle(p, 1, 2, 1, ChatColor.GREEN + "✔ ✔ ✔",
 					ChatColor.DARK_GREEN + "You found a secret spot!");
+			// Spec #8: 2 / 3 / 4 Carnival Points by difficulty (only enabled spots can be found)
+			CarnivalPoints.earned(p, CarnivalPoints.elPoints(RunicParadise.explorerDifficultyLevel.getOrDefault(locID, 2)));
 
 		} catch (SQLException err) {
 			Bukkit.getLogger().log(Level.SEVERE,

@@ -870,23 +870,17 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 					ArrayList<String> mazeLore = new ArrayList<String>();
 					mazeLore.add(ChatColor.GREEN + "Times Completed: " + ChatColor.YELLOW + playerMazeCount);
 					mazeLore.add(null);
+					// Spec #8 (2026-12-15): Karma / Tokens / Souls lines removed (still paid silently); Carnival Points shown.
+					int carnival = menuResult.getInt("CarnivalPoints");
 					if (playerMazeCount == 0) {
 						mazeLore.add(ChatColor.GREEN + "First-Time Rewards:");
-						mazeLore.add(ChatColor.GRAY + "Karma: " + ChatColor.YELLOW + menuResult.getInt("KarmaReward"));
-						mazeLore.add(ChatColor.GRAY + "Tokens: " + ChatColor.YELLOW + menuResult.getInt("TokenReward"));
-						mazeLore.add(ChatColor.GRAY + "Souls: " + ChatColor.YELLOW + menuResult.getInt("SoulReward"));
+						mazeLore.add(ChatColor.GRAY + "Carnival Points: " + ChatColor.YELLOW + carnival);
 						mazeLore.add(ChatColor.GRAY + "Runics: " + ChatColor.YELLOW + menuResult.getInt("CashReward"));
 						// 6 days in ms
 						// true if >6 days have passed since last completion
 					} else if (new Date().getTime() - playerLastCompletion > PUZZLE_REPEAT_TIME
 							&& menuResult.getInt("ID") != 4) {
 						mazeLore.add(ChatColor.GREEN + "Weekly Rewards:");
-						mazeLore.add(ChatColor.GRAY + "Karma: " + ChatColor.YELLOW
-								+ (menuResult.getInt("KarmaReward") / 2));
-						mazeLore.add(ChatColor.GRAY + "Tokens: " + ChatColor.YELLOW
-								+ (menuResult.getInt("TokenReward") / 2));
-						mazeLore.add(ChatColor.GRAY + "Souls: " + ChatColor.YELLOW
-								+ (menuResult.getInt("SoulReward") / 2));
 						mazeLore.add(ChatColor.GRAY + "Runics: " + ChatColor.YELLOW
 								+ (menuResult.getInt("CashReward") * menuResult.getDouble("CashRepeatAdjust")));
 						mazeLore.add(null);
@@ -912,6 +906,14 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 						mazeLore.add(ChatColor.GRAY + sdf.format(new Date(playerLastCompletion)));
 						// true if <6 days have passed since last completion
 						// i.e. NO prize yet!
+					}
+					// Spec #8: every completed branch ends with the points earned; Special Reward! under all reward lines
+					if (playerMazeCount > 0) {
+						mazeLore.add(null);
+						mazeLore.add(ChatColor.GRAY + "Carnival Points earned: " + ChatColor.YELLOW + carnival);
+					}
+					if (menuResult.getInt("SpecialReward") == 1) {
+						mazeLore.add(ChatColor.GOLD + "" + ChatColor.ITALIC + "Special Reward!");
 					}
 
 					// if its spawn maze or spawn parkour ...
@@ -1513,6 +1515,24 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 			event.setCancelled(true);
 		} else if (menu == RunicMenu.Type.CARNIVAL_MAIN) {
 			switch (event.getSlot()) {
+			case 17: {
+				// Spec #8: Carnival Points breakdown in chat (recalculated, stored, thresholds applied)
+				final Player cpPlayer = (Player) event.getWhoClicked();
+				Bukkit.getScheduler().runTask(instance, () -> {
+					cpPlayer.closeInventory();
+					if (cpPlayer.isOp()) {
+						cpPlayer.sendMessage(CarnivalPoints.OP_MESSAGE);
+						return;
+					}
+					CarnivalPoints.Result cp = CarnivalPoints.recalcOnline(cpPlayer);
+					if (cp == null) {
+						cpPlayer.sendMessage(ChatColor.RED + "Couldn't calculate your Carnival Points right now. Please try again.");
+					} else {
+						CarnivalPoints.sendBreakdown(cpPlayer, null, cp);
+					}
+				});
+				break;
+			}
 			case 19:
 				// teleport to info center
 				event.getWhoClicked().teleport(new Location(Bukkit.getWorld("RunicSky"), 342, 58, 548, 0, (float) 1));
@@ -1733,6 +1753,9 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 		updatePlayerCMIRank(pje.getPlayer());
 		refreshCMIRank(pje.getPlayer());
 		eliminateDefaultGroup(pje.getPlayer());
+
+		// Spec #8 (2026-12-15): recalculate Carnival Points on login (DB off the main thread; no message, OPped skipped)
+		CarnivalPoints.onLogin(pje.getPlayer());
 
 		if (!playerProfiles.containsKey(pje.getPlayer().getUniqueId())) {
 			playerProfiles.put(pje.getPlayer().getUniqueId(), new RunicProfile(pje.getPlayer().getUniqueId()));
@@ -2780,16 +2803,20 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 		carnivalMenu.setItem(33, battleTower);
 		carnivalMenu.setItem(34, creationZone);
 
-		ItemStack token = new ItemStack(Material.SUNFLOWER);
+		// Spec #8 (2026-12-15): slot 17 shows Carnival Points (recalculated, stored and thresholds applied on open)
+		// instead of the old "Runic Carnival Tokens" item.
+		ItemStack token = new ItemStack(Material.FIREWORK_STAR);
 		ItemMeta meta1 = token.getItemMeta();
 		ArrayList<String> tokenLore = new ArrayList<>();
-
-		tokenLore.add(ChatColor.GRAY + "Current Tokens Available");
-		tokenLore.add(ChatColor.GREEN + "" + +new RunicPlayerBukkit(p.getUniqueId()).getPlayerTokenBalance());
-		tokenLore.add(ChatColor.GRAY + "Lifetime Tokens:");
-		tokenLore.add(ChatColor.YELLOW + "" + +new RunicPlayerBukkit(p.getUniqueId()).getPlayerLifetimeTokens());
+		if (p.isOp()) {
+			meta1.setDisplayName(ChatColor.RESET + "" + ChatColor.LIGHT_PURPLE + "Carnival Points");
+			tokenLore.add(CarnivalPoints.OP_MESSAGE);
+		} else {
+			CarnivalPoints.Result cp = CarnivalPoints.recalcOnline(p);
+			meta1.setDisplayName(ChatColor.RESET + "" + ChatColor.LIGHT_PURPLE + "Carnival Points: " + ChatColor.YELLOW + (cp == null ? "?" : String.valueOf(cp.total)));
+			tokenLore.add(ChatColor.GRAY + "Click for a breakdown");
+		}
 		meta1.setLore(tokenLore);
-		meta1.setDisplayName(ChatColor.RESET + "" + ChatColor.BLUE + "Runic Carnival Tokens");
 		token.setItemMeta(meta1);
 
 		carnivalMenu.setItem(17, token);
@@ -2920,8 +2947,9 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 			iconLore.add(" ");
 			iconLore.add(ChatColor.GRAY + "Difficulty: " + elDifficultyText(RunicParadise.explorerDifficultyLevel.getOrDefault(i, 2)));
 			iconLore.add(" ");
-			iconLore.add(ChatColor.GRAY + "Reward: " + ChatColor.GREEN + RunicParadise.explorerRewards.get(i) + " Tokens"
-					+ (found ? ChatColor.GRAY + " (one-off)" : ""));
+			// Spec #8: Carnival Points (2 / 3 / 4 by difficulty) instead of the old token reward
+			int elPts = CarnivalPoints.elPoints(RunicParadise.explorerDifficultyLevel.getOrDefault(i, 2));
+			iconLore.add(ChatColor.GRAY + (found ? "Carnival Points earned: " : "Carnival Points: ") + ChatColor.YELLOW + elPts);
 			String hint = RunicParadise.explorerHints.get(i);
 			if (hint != null) {
 				iconLore.add(" ");
