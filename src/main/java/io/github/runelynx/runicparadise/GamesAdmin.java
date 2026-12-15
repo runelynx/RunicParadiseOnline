@@ -424,7 +424,7 @@ final class GamesAdmin {
 	static void playerSummary(CommandSender s, String name) {
 		UUID id = uuidOf(name);
 		if (id == null) {
-			Ui.error(s, "I don't know a player called " + name + ".");
+			Ui.error(s, "No player called " + name + " has played on this server.");
 			return;
 		}
 		Ui.send(s, Component.text(name + " · mazes & parkours", NamedTextColor.WHITE, TextDecoration.BOLD));
@@ -454,7 +454,7 @@ final class GamesAdmin {
 		Game g = get(gameId);
 		UUID id = uuidOf(name);
 		if (g == null || id == null) {
-			Ui.error(s, g == null ? "No game #" + gameId + "." : "I don't know a player called " + name + ".");
+			Ui.error(s, g == null ? "No game #" + gameId + "." : "No player called " + name + " has played on this server.");
 			return;
 		}
 		int count = 0;
@@ -509,7 +509,7 @@ final class GamesAdmin {
 	static void reset(CommandSender s, String player, Game g) {
 		UUID id = uuidOf(player);
 		if (id == null) {
-			Ui.error(s, "I don't know a player called " + player + ".");
+			Ui.error(s, "No player called " + player + " has played on this server.");
 			return;
 		}
 		if (write("DELETE FROM rp_RunicGameCompletions WHERE UUID = ? AND GameID = ?", id.toString(), g.id)) {

@@ -295,7 +295,7 @@ final class CarnivalPoints {
 					Player on = Bukkit.getPlayerExact(a[0]);
 					OfflinePlayer op = on != null ? on : Bukkit.getOfflinePlayerIfCached(a[0]);
 					if (op == null) {
-						Ui.error(s, "I don't know a player called " + a[0] + ".");
+						Ui.error(s, "No player called " + a[0] + " has played on this server.");
 						return;
 					}
 					if (op.isOp()) {

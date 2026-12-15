@@ -245,7 +245,7 @@ final class FaithAdmin {
 		Player online = Bukkit.getPlayerExact(a[0]);
 		OfflinePlayer target = online != null ? online : Bukkit.getOfflinePlayerIfCached(a[0]);
 		if (target == null) {
-			Ui.error(s, "I don't know a player called " + a[0] + ".");
+			Ui.error(s, "No player called " + a[0] + " has played on this server.");
 			return;
 		}
 		if (a.length == 1) {
