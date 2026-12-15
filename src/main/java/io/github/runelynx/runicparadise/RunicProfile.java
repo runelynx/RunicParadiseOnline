@@ -949,7 +949,7 @@ public class RunicProfile {
 		try {
 			Statement statement = connection.createStatement();
 			ResultSet explorerLocData = statement
-					.executeQuery("SELECT COUNT(UUID) AS Count FROM rp_RunicGameCompletions WHERE UUID='"
+					.executeQuery("SELECT COUNT(UUID) AS Count FROM rp_RunicGameCompletions WHERE Count > 0 AND UUID='"   // spec #10
 							+ this.getPlayerID().toString() + "';");
 
 			if (!explorerLocData.isBeforeFirst()) {
@@ -1098,17 +1098,26 @@ public class RunicProfile {
 			}
 			io.github.runelynx.runicuniverse.fx.RunicFX.event(p, "MAZE_FINISH"); // 2026-11-28 RunicFX: effect + reward rules
 
-			if (!mcResult.isBeforeFirst()) {
-				// No results, add a record
+			// Spec #10 (2026-12-15): staff can remove a completion, which sets Count = 0 (keeping LastCompletion).
+			// "No row OR Count = 0" is a first finish; a zeroed row is updated instead of inserting a second one.
+			boolean hasRow = mcResult.next();
+			boolean firstFinish = !hasRow || mcResult.getInt("Count") <= 0;
+			if (firstFinish) {
 				// This is player's FIRST completion!!
-				mcResult.next();
-				updStmt = connection
-						.prepareStatement("INSERT INTO rp_RunicGameCompletions (UUID, GameID, Count, LastCompletion) "
-								+ "VALUES (?, ?, ?, ?);");
-				updStmt.setString(1, p.getUniqueId().toString());
-				updStmt.setInt(2, puzzleID);
-				updStmt.setInt(3, 1);
-				updStmt.setLong(4, new Date().getTime());
+				if (hasRow) {
+					updStmt = connection.prepareStatement("UPDATE rp_RunicGameCompletions SET Count = 1, LastCompletion = ? WHERE UUID = ? AND GameID = ?;");
+					updStmt.setLong(1, new Date().getTime());
+					updStmt.setString(2, p.getUniqueId().toString());
+					updStmt.setInt(3, puzzleID);
+				} else {
+					updStmt = connection
+							.prepareStatement("INSERT INTO rp_RunicGameCompletions (UUID, GameID, Count, LastCompletion) "
+									+ "VALUES (?, ?, ?, ?);");
+					updStmt.setString(1, p.getUniqueId().toString());
+					updStmt.setInt(2, puzzleID);
+					updStmt.setInt(3, 1);
+					updStmt.setLong(4, new Date().getTime());
+				}
 				updStmt.executeUpdate();
 
 				RunicPlayerBukkit target = new RunicPlayerBukkit(p.getUniqueId());
@@ -1268,8 +1277,7 @@ public class RunicProfile {
 
 			} else {
 				// results found!
-				// not player's first completion!
-				mcResult.next();
+				// not player's first completion! (mcResult is already on the row: see hasRow above)
 				updStmt = connection
 						.prepareStatement("UPDATE rp_RunicGameCompletions SET Count = ?, LastCompletion = ? WHERE "
 								+ "UUID = ? AND GameID = ?;");

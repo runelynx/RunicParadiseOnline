@@ -70,7 +70,7 @@ final class CarnivalPoints {
 		Data d = new Data();
 		try (Connection c = db().openConnection()) {
 			try (PreparedStatement ps = c.prepareStatement("SELECT g.GameType, COALESCE(SUM(g.CarnivalPoints), 0) FROM rp_RunicGames g"
-					+ " WHERE g.Status = 'Open' AND EXISTS (SELECT 1 FROM rp_RunicGameCompletions c WHERE c.GameID = g.ID AND c.UUID = ?)"
+					+ " WHERE g.Status = 'Open' AND EXISTS (SELECT 1 FROM rp_RunicGameCompletions c WHERE c.GameID = g.ID AND c.UUID = ? AND c.Count > 0)"
 					+ " GROUP BY g.GameType")) {
 				ps.setString(1, uuid.toString());
 				try (ResultSet rs = ps.executeQuery()) {
@@ -283,7 +283,7 @@ final class CarnivalPoints {
 	// ------------------------------------------------------------------ /rs carnival and the Carnival Point Logics menu
 
 	static void register() {
-		StaffRegistry.register(StaffAction.of("carnival", "Players").icon("FIREWORK_STAR").targetsPlayer()
+		StaffRegistry.register(StaffAction.of("carnival", "Players").icon("EMERALD").targetsPlayer()
 				.desc("A player's Carnival Points with the category breakdown (online: recalculated, stored, thresholds applied; offline: shown only)")
 				.usage("<player>")
 				.complete((s, a) -> a.length == 1 ? CoreActions.onlineNames() : null)

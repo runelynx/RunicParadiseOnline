@@ -32,6 +32,25 @@ final class GamesAdmin {
 		int chestX, chestY, chestZ; int completions; int players; long last;
 		boolean closed; String closedReason; String changedBy; long changedAt;
 		int carnival; boolean special;   // spec #8: Carnival Points for a first finish, "Special Reward!" flag
+		int difficulty = 1;              // spec #10: 1 Very Easy .. 6 Exceptionally Hard
+	}
+
+	// ------------------------------------------------------------------ difficulty (spec #10, 2026-12-15)
+
+	static final String[] DIFF_NAMES = { "", "Very Easy", "Easy", "Medium", "Hard", "Very Hard", "Exceptionally Hard" };
+	/** Concrete / concrete powder colour per level 1-6. */
+	static final String[] DIFF_COLORS = { "", "LIGHT_BLUE", "LIME", "YELLOW", "RED", "PURPLE", "BLACK" };
+
+	static int clampDifficulty(int d) {
+		return d < 1 || d > 6 ? 1 : d;
+	}
+
+	static String difficultyName(int d) {
+		return DIFF_NAMES[clampDifficulty(d)];
+	}
+
+	static String difficultyColor(int d) {
+		return DIFF_COLORS[clampDifficulty(d)];
 	}
 
 	// ------------------------------------------------------------------ open / closed (2026-11-26)
@@ -91,7 +110,7 @@ final class GamesAdmin {
 		List<Game> l = new ArrayList<>();
 		MySQL db = RunicUtilities.getMysqlFromPlugin(RunicParadise.getInstance());
 		try (Connection c = db.openConnection(); Statement st = c.createStatement();
-			 ResultSet rs = st.executeQuery("SELECT g.*, COALESCE(SUM(c.Count),0) AS Comp, COUNT(c.ID) AS Players, COALESCE(MAX(c.LastCompletion),0) AS Last"
+			 ResultSet rs = st.executeQuery("SELECT g.*, COALESCE(SUM(c.Count),0) AS Comp, COALESCE(SUM(c.Count > 0),0) AS Players, COALESCE(MAX(c.LastCompletion),0) AS Last"
 					 + " FROM rp_RunicGames g LEFT JOIN rp_RunicGameCompletions c ON c.GameID = g.ID GROUP BY g.ID ORDER BY g.GameType, g.GameName")) {
 			while (rs.next()) {
 				Game g = new Game();
@@ -117,6 +136,7 @@ final class GamesAdmin {
 				g.changedAt = rs.getLong("StatusChangedAt");
 				g.carnival = rs.getInt("CarnivalPoints");
 				g.special = rs.getInt("SpecialReward") == 1;
+				g.difficulty = clampDifficulty(rs.getInt("Difficulty"));
 				l.add(g);
 			}
 		} catch (SQLException e) {
@@ -175,6 +195,7 @@ final class GamesAdmin {
 			if (slot >= 45) break;
 			List<String> lore = new ArrayList<>();
 			lore.add("&7" + g.type + " &8· ID " + g.id);
+			lore.add("&7Difficulty: &e" + difficultyName(g.difficulty));   // spec #10
 			if (g.closed) lore.add("&c● Closed" + (g.closedReason == null ? "" : ": &7" + g.closedReason));
 			lore.addAll(rewardLore(g));
 			lore.add("&7Finished by &f" + g.players + " &7player(s), &f" + g.completions + " &7time(s)");
@@ -246,6 +267,7 @@ final class GamesAdmin {
 		Gui gui = new Gui(5, "&8#" + g.id + " &0" + g.name);
 		List<String> head = new ArrayList<>();
 		head.add("&7" + g.type + " &8· ID " + g.id);
+		head.add("&7Difficulty: &e" + difficultyName(g.difficulty));   // spec #10
 		head.add("&7Finished by &f" + g.players + " &7player(s), &f" + g.completions + " &7time(s)");
 		head.add("&7Last finish: &f" + (g.last > 0 ? DF.format(new Date(g.last)) : "never"));
 		head.add("&7First finish announced: &f" + (g.announce ? "yes" : "no"));
@@ -259,7 +281,7 @@ final class GamesAdmin {
 		// spec #8: tokens / souls / karma moved to the "Old Rewards" sub-menu
 		gui.set(19, Gui.item("CHEST_MINECART", "&fOld Rewards", "&7Tokens: &f" + g.tokens + "  &7Souls: &f" + g.souls + "  &7Karma: &f" + g.karma,
 				"&7Still paid silently on finishes;", "&7hidden from players.", "&eClick to view" + (edit ? " / edit" : "")), (pl, t) -> oldRewards(pl, g.id));
-		reward(gui, 20, "FIREWORK_STAR", "Carnival Points", "CarnivalPoints", g.carnival, g, edit, "&7Counted once per player (first finish)");
+		reward(gui, 20, "EMERALD", "Carnival Points", "CarnivalPoints", g.carnival, g, edit, "&7Counted once per player (first finish)");
 		gui.set(21, Gui.item(g.special ? "NETHER_STAR" : "GRAY_DYE", "&fSpecial Reward!: " + (g.special ? "&ayes" : "&7no"),
 				"&7Shows an italic \"Special Reward!\"", "&7line in /games.", edit ? "&eClick to switch" : null), edit ? (pl, t) -> {
 			write("UPDATE rp_RunicGames SET SpecialReward = ? WHERE ID = ?", g.special ? 0 : 1, g.id);
@@ -307,12 +329,20 @@ final class GamesAdmin {
 		});
 		gui.set(29, Gui.item("SPYGLASS", "&fLook up a player", "&7Their record for this game,", "&7with give / reset buttons"),
 				(pl, t) -> ChatPrompt.ask(pl, "Player name to look up for " + g.name, name -> playerForGame(pl, name.trim(), g.id)));
-		if (g.closed) {
-			gui.set(30, Gui.item("BARRIER", "&7Give a completion", "&c" + g.name + " is closed;", "&creopen it first."), null);
-		} else gui.set(30, Gui.item("EMERALD", "&fGive a completion", "&7Pays this game's rewards to an", "&7online player, exactly like the", "&7finish command block"),
-				(pl, t) -> StaffMenu.pickPlayer(pl, "&8" + g.name + ": give to", target ->
-						Confirm.menu(pl, "Give " + target.getName() + " a " + g.name + " completion", giveLore(g),
-								() -> giveCompletion(pl, target.getName(), g), () -> detail(pl, g.id)), () -> detail(pl, g.id)));
+		// spec #10: one "Manage completions" submenu (grant / remove)
+		gui.set(30, Gui.item("MAGMA_CREAM", "&fManage completions", "&7Grant a completion to an online", "&7player, or remove one (directors)."),
+				(pl, t) -> manageCompletions(pl, g.id));
+		// spec #10: difficulty selector (directors). Left-click: next level, right-click: previous; saved at once.
+		if (edit) {
+			gui.set(32, Gui.item(difficultyColor(g.difficulty) + "_CONCRETE", "&fDifficulty: &e" + difficultyName(g.difficulty),
+					"&7Sets the colour and order in /games.", "&eLeft-click: harder  &8·  &eRight-click: easier"), (pl, t) -> {
+				int next = t.isRightClick() ? (g.difficulty <= 1 ? 6 : g.difficulty - 1) : (g.difficulty >= 6 ? 1 : g.difficulty + 1);
+				if (write("UPDATE rp_RunicGames SET Difficulty = ? WHERE ID = ?", next, g.id)) {
+					Audit.log(pl, "game edit", "#" + g.id + " " + g.name + " difficulty " + difficultyName(g.difficulty) + " -> " + difficultyName(next));
+				}
+				detail(pl, g.id);
+			});
+		}
 		if (edit && g.players == 0) {
 			gui.set(44, Gui.item("TNT", "&cRemove this game", "&7Nobody has finished it, so it", "&7can be removed completely."),
 					(pl, t) -> Confirm.menu(pl, "Remove " + g.name + " (#" + g.id + ")", Collections.singletonList("&cThis can't be undone."), () -> {
@@ -353,6 +383,33 @@ final class GamesAdmin {
 						}, back);
 					});
 				} : null);
+	}
+
+	/** Spec #10: grant (online player, open games only) or remove (directors; any player; works on closed games). */
+	static void manageCompletions(Player p, int id) {
+		Game g = get(id);
+		if (g == null) { list(p); return; }
+		Gui gui = new Gui(3, "&8#" + g.id + " &0Manage completions");
+		if (g.closed) {
+			gui.set(11, Gui.item("BARRIER", "&7Grant a completion", "&c" + g.name + " is closed;", "&creopen it first."), null);
+		} else {
+			gui.set(11, Gui.item("LIME_DYE", "&aGrant a completion", "&7Pays this game's rewards to an", "&7online player, exactly like the", "&7finish command block"),
+					(pl, t) -> StaffMenu.pickPlayer(pl, "&8" + g.name + ": grant to", target ->
+							Confirm.menu(pl, "Grant " + target.getName() + " a " + g.name + " completion", giveLore(g),
+									() -> { giveCompletion(pl, target.getName(), g); manageCompletions(pl, g.id); }, () -> manageCompletions(pl, g.id)),
+							() -> manageCompletions(pl, g.id)));
+		}
+		if (p.hasPermission(EDIT_PERM)) {
+			gui.set(15, Gui.item("RED_DYE", "&cRemove a completion", "&7Sets the player's count to 0, so", "&7their next finish counts as a", "&7first finish again. Offline OK."),
+					(pl, t) -> ChatPrompt.ask(pl, "Player whose " + g.name + " completion to remove", name -> {
+						String n = name.trim();
+						Confirm.menu(pl, "Remove " + n + "'s " + g.name + " completion", Arrays.asList("&7Their count goes to 0; their next", "&7finish is a first finish again."),
+								() -> { reset(pl, n, g); manageCompletions(pl, g.id); }, () -> manageCompletions(pl, g.id));
+					}));
+		}
+		gui.set(18, Gui.item("ARROW", "&7« Back to " + g.name), (pl, t) -> detail(pl, g.id));
+		gui.frameRow(0).frameRow(2);
+		gui.openLater(p);
 	}
 
 	/** Spec #8: tokens / souls / karma, still paid silently on finishes, edited here (same behaviour as before). */
@@ -398,7 +455,7 @@ final class GamesAdmin {
 		MySQL db = RunicUtilities.getMysqlFromPlugin(RunicParadise.getInstance());
 		try (Connection c = db.openConnection();
 			 PreparedStatement ps = c.prepareStatement("SELECT COALESCE(p.PlayerName, c.UUID) AS Name, c.Count, c.LastCompletion FROM rp_RunicGameCompletions c"
-					 + " LEFT JOIN rp_PlayerInfo p ON p.UUID = c.UUID WHERE c.GameID = ? ORDER BY c.LastCompletion DESC LIMIT ?")) {
+					 + " LEFT JOIN rp_PlayerInfo p ON p.UUID = c.UUID WHERE c.GameID = ? AND c.Count > 0 ORDER BY c.LastCompletion DESC LIMIT ?")) {
 			ps.setInt(1, g.id);
 			ps.setInt(2, limit);
 			try (ResultSet rs = ps.executeQuery()) {
@@ -432,7 +489,7 @@ final class GamesAdmin {
 		for (Game g : load()) names.put(g.id, g.name);
 		MySQL db = RunicUtilities.getMysqlFromPlugin(RunicParadise.getInstance());
 		try (Connection c = db.openConnection();
-			 PreparedStatement ps = c.prepareStatement("SELECT GameID, Count, LastCompletion FROM rp_RunicGameCompletions WHERE UUID = ? ORDER BY LastCompletion DESC")) {
+			 PreparedStatement ps = c.prepareStatement("SELECT GameID, Count, LastCompletion FROM rp_RunicGameCompletions WHERE UUID = ? AND Count > 0 ORDER BY LastCompletion DESC")) {
 			ps.setString(1, id.toString());
 			try (ResultSet rs = ps.executeQuery()) {
 				int n = 0;
@@ -459,6 +516,7 @@ final class GamesAdmin {
 		}
 		int count = 0;
 		long last = 0;
+		boolean hasRow = false; // spec #10: a row with Count 0 = a removed (reset) completion
 		MySQL db = RunicUtilities.getMysqlFromPlugin(RunicParadise.getInstance());
 		try (Connection c = db.openConnection();
 			 PreparedStatement ps = c.prepareStatement("SELECT Count, LastCompletion FROM rp_RunicGameCompletions WHERE UUID = ? AND GameID = ?")) {
@@ -466,6 +524,7 @@ final class GamesAdmin {
 			ps.setInt(2, gameId);
 			try (ResultSet rs = ps.executeQuery()) {
 				if (rs.next()) {
+					hasRow = true;
 					count = rs.getInt(1);
 					last = rs.getLong(2);
 				}
@@ -475,14 +534,15 @@ final class GamesAdmin {
 			return;
 		}
 		Ui.send(s, Component.text(name + " · " + g.name, NamedTextColor.WHITE, TextDecoration.BOLD));
-		CoreActions.row(s, "Finished", count == 0 ? "never" : count + " time(s), last " + DF.format(new Date(last)));
+		CoreActions.row(s, "Finished", count > 0 ? count + " time(s), last " + DF.format(new Date(last))
+				: hasRow ? "not completed (reset; last finish " + (last > 0 ? DF.format(new Date(last)) : "unknown") + ")" : "never");
 		Component btns = Component.text("   ");
 		if (Bukkit.getPlayerExact(name) != null) {
 			btns = btns.append(Ui.button("Give a completion", NamedTextColor.GREEN, "/rs games give " + name + " " + gameId, "Pays the rewards")).append(Ui.space());
 		}
 		if (count > 0 && s.hasPermission(EDIT_PERM)) {
-			btns = btns.append(Ui.button("Reset their record", NamedTextColor.RED, "/rs games reset " + name + " " + gameId,
-					"Removes this game from their completions (affects rank requirements)"));
+			btns = btns.append(Ui.button("Remove completion", NamedTextColor.RED, "/rs games reset " + name + " " + gameId,
+					"Sets their count to 0: their next finish is a first finish again"));
 		}
 		s.sendMessage(btns);
 	}
@@ -512,8 +572,31 @@ final class GamesAdmin {
 			Ui.error(s, "No player called " + player + " has played on this server.");
 			return;
 		}
-		if (write("DELETE FROM rp_RunicGameCompletions WHERE UUID = ? AND GameID = ?", id.toString(), g.id)) {
-			Audit.log(s, "game record reset", player + " " + g.name + " (#" + g.id + ")");
+		// Spec #10 (2026-12-15): set Count to 0 instead of deleting; LastCompletion is kept until the next finish.
+		int oldCount = 0;
+		long oldLast = 0;
+		MySQL db = RunicUtilities.getMysqlFromPlugin(RunicParadise.getInstance());
+		try (Connection c = db.openConnection();
+			 PreparedStatement ps = c.prepareStatement("SELECT Count, LastCompletion FROM rp_RunicGameCompletions WHERE UUID = ? AND GameID = ?")) {
+			ps.setString(1, id.toString());
+			ps.setInt(2, g.id);
+			try (ResultSet rs = ps.executeQuery()) {
+				if (rs.next()) { oldCount = rs.getInt(1); oldLast = rs.getLong(2); }
+			}
+		} catch (SQLException e) {
+			Ui.error(s, "Couldn't load: " + e.getMessage());
+			return;
+		}
+		if (oldCount <= 0) {
+			Ui.info(s, player + " has no " + g.name + " completion to remove.");
+			return;
+		}
+		if (write("UPDATE rp_RunicGameCompletions SET Count = 0 WHERE UUID = ? AND GameID = ?", id.toString(), g.id)) {
+			Audit.log(s, "game completion removed", player + " " + g.name + " (#" + g.id + "): count " + oldCount + " -> 0, last finish "
+					+ (oldLast > 0 ? DF.format(new Date(oldLast)) : "unknown"));
+			Ui.ok(s, "Removed " + player + "'s " + g.name + " completion (was " + oldCount + "×). Their next finish counts as a first finish.");
+			Player on = Bukkit.getPlayerExact(player);
+			if (on != null) CarnivalPoints.recalcOnline(on);
 		}
 	}
 
@@ -569,7 +652,7 @@ final class GamesAdmin {
 					Player p = (Player) s;
 					detail(p, g.id);
 				} else {
-					Ui.send(s, Component.text("#" + g.id + " " + g.name + " (" + g.type + ")", NamedTextColor.WHITE));
+					Ui.send(s, Component.text("#" + g.id + " " + g.name + " (" + g.type + ", " + difficultyName(g.difficulty) + ")", NamedTextColor.WHITE));
 					for (String l : rewardLore(g)) s.sendMessage(Ui.legacy("   " + l));
 				}
 				return;
@@ -603,7 +686,7 @@ final class GamesAdmin {
 					Ui.error(s, "Only directors can reset completion records.");
 					return;
 				}
-				Confirm.ask(s, "Reset " + a[1] + "'s " + g.name + " record (can't be undone; affects rank requirements)", () -> reset(s, a[1], g));
+				Confirm.ask(s, "Remove " + a[1] + "'s " + g.name + " completion (count goes to 0; their next finish counts as a first finish)", () -> reset(s, a[1], g));
 				return;
 			default:
 				Ui.error(s, "Usage: /rs games [list|info <id>|open <id>|close <id> <reason...>|player <name> [id]|give <player> <id>|reset <player> <id>]");

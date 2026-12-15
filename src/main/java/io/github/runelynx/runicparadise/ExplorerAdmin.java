@@ -388,6 +388,76 @@ final class ExplorerAdmin implements Listener {
 
 	// ------------------------------------------------------------------ detail menu
 
+	// ------------------------------------------------------------------ spec #10: grant / remove finds (directors)
+
+	static final String DIRECTOR = "rp.staff.director";
+
+	static void manageFinds(Player p, Loc l) {
+		Gui g = new Gui(3, "&8#" + l.id + " &0Manage finds");
+		if (!l.enabled()) {
+			g.set(11, Gui.item("BARRIER", "&7Grant a find", "&cEnable this spot first.", "&7(Only enabled spots can be found.)"), null);
+		} else {
+			g.set(11, Gui.item("LIME_DYE", "&aGrant a find", "&7Gives an online player this find", "&7the normal way: prerequisite check,", "&7reward, title, effect, Carnival Points."),
+					(pl, t) -> StaffMenu.pickPlayer(pl, "&8#" + l.id + ": grant to", target ->
+							Confirm.menu(pl, "Grant " + target.getName() + " the find at #" + l.id, null,
+									() -> { grantFind(pl, target.getName(), l); manageFinds(pl, get(l.id)); }, () -> manageFinds(pl, l)),
+							() -> manageFinds(pl, l)));
+		}
+		g.set(15, Gui.item("RED_DYE", "&cRemove a find", "&7Deletes a player's find here", "&7(offline players too). Works for", "&7disabled and archived spots."),
+				(pl, t) -> ChatPrompt.ask(pl, "Player whose find at #" + l.id + " " + l.name + " to remove", name -> {
+					String n = name.trim();
+					Confirm.menu(pl, "Remove " + n + "'s find at #" + l.id, Collections.singletonList("&cCan only be restored by granting it again."),
+							() -> { removeFind(pl, n, l); manageFinds(pl, get(l.id)); }, () -> manageFinds(pl, l));
+				}));
+		g.set(18, Gui.item("ARROW", "&7« Back to #" + l.id), (pl, t) -> detail(pl, get(l.id), null, null));
+		g.frameRow(0).frameRow(2);
+		g.openLater(p);
+	}
+
+	/** Online player, enabled spot only, through the normal find path (RunicProfile.completePlayerExploration). */
+	static void grantFind(CommandSender s, String player, Loc l) {
+		if (!s.hasPermission(DIRECTOR)) { Ui.error(s, "Only directors can grant finds."); return; }
+		Player target = Bukkit.getPlayerExact(player);
+		if (target == null) { Ui.error(s, player + " must be online to be granted a find."); return; }
+		if (!l.enabled()) { Ui.error(s, "#" + l.id + " is " + l.status.toLowerCase() + ": enable this spot first."); return; }
+		RunicProfile prof = RunicParadise.playerProfiles.get(target.getUniqueId());
+		if (prof == null) { Ui.error(s, "Couldn't load " + target.getName() + "'s profile; ask them to relog."); return; }
+		if (prof.checkPlayerExploration(l.id)) { Ui.info(s, target.getName() + " already found #" + l.id + " " + l.name + "."); return; }
+		prof.completePlayerExploration(l.id);
+		if (prof.checkPlayerExploration(l.id)) {
+			Audit.log(s, "EL find granted", target.getName() + " #" + l.id + " " + l.name);
+			Ui.ok(s, "Granted " + target.getName() + " the find at #" + l.id + " " + l.name + ".");
+		} else {
+			Ui.error(s, "Not granted: " + target.getName() + " hasn't found the prerequisite"
+					+ (l.prereq > 0 ? " #" + l.prereq : "") + " yet (they were told).");
+		}
+		reload();
+	}
+
+	/** Any spot status; offline players too. Recalculates Carnival Points if the player is online. */
+	static void removeFind(CommandSender s, String player, Loc l) {
+		if (!s.hasPermission(DIRECTOR)) { Ui.error(s, "Only directors can remove finds."); return; }
+		UUID id = GamesAdmin.uuidOf(player);
+		if (id == null) { Ui.error(s, "No player called " + player + " has played on this server."); return; }
+		int removed;
+		MySQL db = RunicUtilities.getMysqlFromPlugin(RunicParadise.getInstance());
+		try (Connection c = db.openConnection();
+			 PreparedStatement ps = c.prepareStatement("DELETE FROM rp_ExplorerCompletions WHERE UUID = ? AND LocID = ?")) {
+			ps.setString(1, id.toString());
+			ps.setInt(2, l.id);
+			removed = ps.executeUpdate();
+		} catch (SQLException e) {
+			Ui.error(s, "Couldn't remove: " + e.getMessage());
+			return;
+		}
+		if (removed == 0) { Ui.info(s, player + " hasn't found #" + l.id + " " + l.name + "."); return; }
+		Audit.log(s, "EL find removed", player + " #" + l.id + " " + l.name + " (" + l.status + ")");
+		Ui.ok(s, "Removed " + player + "'s find at #" + l.id + " " + l.name + ".");
+		Player on = Bukkit.getPlayerExact(player);
+		if (on != null) CarnivalPoints.recalcOnline(on);
+		reload();
+	}
+
 	/** Spec #8: the token reward controls (staged like before; saved with "Save changes" in the detail menu). */
 	static void oldRewards(Player p, Loc l, int reward, int radius) {
 		Gui g = new Gui(3, "&8#" + l.id + " &0Old Rewards");
@@ -459,7 +529,12 @@ final class ExplorerAdmin implements Listener {
 		// spec #8: Carnival Points (read-only, from difficulty); the token reward lives under "Old Rewards"
 		g.set(29, Gui.item("CHEST_MINECART", "&fOld Rewards", "&7Token reward: &f" + reward + (reward != l.reward ? " &e(was " + l.reward + ")" : ""),
 				"&7Still paid silently on a find.", "&eClick to view / change"), (pl, t) -> oldRewards(pl, l, reward, radius));
-		g.set(31, Gui.item("FIREWORK_STAR", "&dCarnival Points: &e" + CarnivalPoints.elPoints(l.level),
+		// spec #10: grant / remove finds (directors only)
+		if (p.hasPermission(DIRECTOR)) {
+			g.set(32, Gui.item("MAGMA_CREAM", "&fManage finds", "&7Grant this find to an online player,", "&7or remove a player's find."),
+					(pl, t) -> manageFinds(pl, l));
+		}
+		g.set(31, Gui.item("EMERALD", "&dCarnival Points: &e" + CarnivalPoints.elPoints(l.level),
 				"&7From difficulty: Easy 2, Medium 3, Hard 4.", "&8Change the difficulty to change it."), null);
 		// find radius (how close players must get; spec #5: separate from the difficulty level)
 		g.set(33, Gui.item("RED_STAINED_GLASS_PANE", "&cRadius -1", "&7smaller find radius"), (pl, t) -> detail(pl, l, reward, Math.max(1, radius - 1)));
@@ -580,16 +655,26 @@ final class ExplorerAdmin implements Listener {
 	// ------------------------------------------------------------------ /rs el (typed)
 
 	static final List<String> SUBS = Arrays.asList("menu", "view", "list", "info", "tp", "create", "enable", "disable",
-			"rename", "reward", "difficulty", "radius", "hint", "prereq", "move", "archive", "restore", "delete", "finds");
+			"rename", "reward", "difficulty", "radius", "hint", "prereq", "move", "archive", "restore", "delete", "finds", "grant", "remove");
 
 	static void register() {
 		StaffRegistry.register(StaffAction.of("el", "Explorer's League").icon("COMPASS").perm(PERM)
 				.desc("Manage Explorer's League locations: menu, view mode, create, enable/disable, edit, archive")
-				.usage("[menu|view|list|info|tp|create|enable|disable|rename|reward|difficulty|radius|hint|prereq|move|archive|restore|delete|finds] ...")
+				.usage("[menu|view|list|info|tp|create|enable|disable|rename|reward|difficulty|radius|hint|prereq|move|archive|restore|delete|finds|grant|remove] ...")
 				.menu(ExplorerAdmin::list)
 				.complete((s, a) -> {
 					if (a.length == 1) return SUBS;
 					String sub = a[0].toLowerCase();
+					// spec #10: grant / remove take <player> <id>
+					if (sub.equals("grant") || sub.equals("remove")) {
+						if (a.length == 2) return CoreActions.onlineNames();
+						if (a.length == 3) {
+							List<String> ids = new ArrayList<>();
+							for (Loc l : all(true)) if (sub.equals("remove") || l.enabled()) ids.add(String.valueOf(l.id));
+							return ids;
+						}
+						return null;
+					}
 					if (a.length == 2) {
 						if (sub.equals("view")) return Arrays.asList("on", "off");
 						if (sub.equals("list")) {
@@ -653,6 +738,25 @@ final class ExplorerAdmin implements Listener {
 					n++;
 				}
 				Ui.info(s, n + " location(s). Green = enabled, grey = disabled, gold = archived. Click one for details.");
+				return;
+			}
+			case "grant":
+			case "remove": {
+				// spec #10: /rs el grant|remove <player> <id> (directors)
+				if (a.length != 3 || !a[2].matches("\\d+")) {
+					Ui.error(s, "Usage: /rs el " + sub + " <player> <id>");
+					return;
+				}
+				Loc target = all(true).stream().filter(x -> x.id == Integer.parseInt(a[2])).findFirst().orElse(null);
+				if (target == null) {
+					Ui.error(s, "No Explorer's League location #" + a[2] + ".");
+					return;
+				}
+				if (sub.equals("grant")) {
+					Confirm.ask(s, "Grant " + a[1] + " the find at #" + target.id + " " + target.name, () -> grantFind(s, a[1], target));
+				} else {
+					Confirm.ask(s, "Remove " + a[1] + "'s find at #" + target.id + " " + target.name, () -> removeFind(s, a[1], target));
+				}
 				return;
 			}
 			case "create":

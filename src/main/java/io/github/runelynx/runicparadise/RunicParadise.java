@@ -835,9 +835,10 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 		try {
 			MySQL MySQL = RunicUtilities.getMysqlFromPlugin(instance);
 			Connection connection = MySQL.openConnection();
-			Statement statement = connection.createStatement();
-			ResultSet menuResult = statement
-					.executeQuery("SELECT * FROM rp_RunicGames WHERE GameType='" + typeSingle + "';");
+			// spec #10: ordered by difficulty, then ID
+			PreparedStatement statement = connection.prepareStatement("SELECT * FROM rp_RunicGames WHERE GameType = ? ORDER BY Difficulty, ID");
+			statement.setString(1, typeSingle);
+			ResultSet menuResult = statement.executeQuery();
 			int playerMazeCount = 0;
 			long playerLastCompletion = 0;
 			SimpleDateFormat sdf = new SimpleDateFormat("EEE, MMM d yyyy, HH:mm z", Locale.US);
@@ -855,20 +856,31 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 					if ("Closed".equalsIgnoreCase(menuResult.getString("Status"))) continue;
 					playerMazeCount = getPlayerMazeCompletionCount(p, menuResult.getInt("ID"));
 
-					ItemStack mazeIcon = new ItemStack(Material.EMERALD_BLOCK, 1);
-
+					// spec #10: concrete in the difficulty's colour; powder = not completed, enchanted concrete = completed
+					int difficulty = GamesAdmin.clampDifficulty(menuResult.getInt("Difficulty"));
+					String colour = GamesAdmin.difficultyColor(difficulty);
+					ItemStack mazeIcon;
 					if (playerMazeCount == 0) {
-						mazeIcon = new ItemStack(Material.REDSTONE_BLOCK, 1);
+						mazeIcon = new ItemStack(Material.valueOf(colour + "_CONCRETE_POWDER"), 1);
 					} else {
+						mazeIcon = new ItemStack(Material.valueOf(colour + "_CONCRETE"), 1);
+						mazeIcon.addUnsafeEnchantment(org.bukkit.enchantments.Enchantment.ARROW_INFINITE, 1);
 						playerLastCompletion = getPlayerMazeLastCompletion(p, menuResult.getInt("ID"));
-
 					}
 
 					meta = mazeIcon.getItemMeta();
 					meta.setDisplayName(ChatColor.RESET + "" + ChatColor.BLUE + menuResult.getString("GameName"));
+					if (playerMazeCount > 0) {
+						meta.addItemFlags(org.bukkit.inventory.ItemFlag.values()); // hide everything (the 1.20.2 equivalent of HideFlags:255)
+					}
 
 					ArrayList<String> mazeLore = new ArrayList<String>();
-					mazeLore.add(ChatColor.GREEN + "Times Completed: " + ChatColor.YELLOW + playerMazeCount);
+					mazeLore.add(ChatColor.GRAY + "Difficulty: " + ChatColor.YELLOW + GamesAdmin.difficultyName(difficulty));
+					if (playerMazeCount > 0) {
+						mazeLore.add(ChatColor.GREEN + "Times Completed: " + ChatColor.YELLOW + playerMazeCount);
+					} else {
+						mazeLore.add(ChatColor.GRAY + "You have not yet completed this " + typeSingle.toLowerCase());
+					}
 					mazeLore.add(null);
 					// Spec #8 (2026-12-15): Karma / Tokens / Souls lines removed (still paid silently); Carnival Points shown.
 					int carnival = menuResult.getInt("CarnivalPoints");
@@ -883,6 +895,9 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 						mazeLore.add(ChatColor.GREEN + "Weekly Rewards:");
 						mazeLore.add(ChatColor.GRAY + "Runics: " + ChatColor.YELLOW
 								+ (menuResult.getInt("CashReward") * menuResult.getDouble("CashRepeatAdjust")));
+						// spec #10: Carnival Points earned first, then the last-completion header and date
+						mazeLore.add(null);
+						mazeLore.add(ChatColor.GRAY + "Carnival Points earned: " + ChatColor.YELLOW + carnival);
 						mazeLore.add(null);
 						mazeLore.add(ChatColor.GREEN + "Last Completion:");
 						mazeLore.add(ChatColor.GRAY + sdf.format(new Date(playerLastCompletion)));
@@ -893,6 +908,8 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 					} else if (menuResult.getInt("ID") == 4) {
 						mazeLore.add(ChatColor.RED + "You only receive rewards for");
 						mazeLore.add(ChatColor.RED + "completing this puzzle once!");
+						mazeLore.add(null);   // Jungle Maze: no date lines, points line unchanged
+						mazeLore.add(ChatColor.GRAY + "Carnival Points earned: " + ChatColor.YELLOW + carnival);
 
 						// true if <6 days have passed since last completion
 						// i.e. NO prize yet!
@@ -901,17 +918,16 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 						mazeLore.add(ChatColor.RED + "completing a puzzle once per");
 						mazeLore.add(ChatColor.RED + "week!");
 
+						// spec #10: Carnival Points earned first, then the last-completion header and date
+						mazeLore.add(null);
+						mazeLore.add(ChatColor.GRAY + "Carnival Points earned: " + ChatColor.YELLOW + carnival);
 						mazeLore.add(null);
 						mazeLore.add(ChatColor.RED + "Last Completion:");
 						mazeLore.add(ChatColor.GRAY + sdf.format(new Date(playerLastCompletion)));
 						// true if <6 days have passed since last completion
 						// i.e. NO prize yet!
 					}
-					// Spec #8: every completed branch ends with the points earned; Special Reward! under all reward lines
-					if (playerMazeCount > 0) {
-						mazeLore.add(null);
-						mazeLore.add(ChatColor.GRAY + "Carnival Points earned: " + ChatColor.YELLOW + carnival);
-					}
+					// Special Reward! under all reward lines (spec #8)
 					if (menuResult.getInt("SpecialReward") == 1) {
 						mazeLore.add(ChatColor.GOLD + "" + ChatColor.ITALIC + "Special Reward!");
 					}
@@ -2805,7 +2821,7 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 
 		// Spec #8 (2026-12-15): slot 17 shows Carnival Points (recalculated, stored and thresholds applied on open)
 		// instead of the old "Runic Carnival Tokens" item.
-		ItemStack token = new ItemStack(Material.FIREWORK_STAR);
+		ItemStack token = new ItemStack(Material.EMERALD);   // spec #10: emerald for Carnival Points
 		ItemMeta meta1 = token.getItemMeta();
 		ArrayList<String> tokenLore = new ArrayList<>();
 		if (p.isOp()) {
@@ -3155,7 +3171,7 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 			Statement statement = connection.createStatement();
 			ResultSet mcResult = statement.executeQuery(
 					"SELECT COUNT(rp_RunicGameCompletions.ID) AS Count FROM rp_RunicGameCompletions INNER JOIN rp_RunicGames on rp_RunicGameCompletions.GameID = rp_RunicGames.ID "
-							+ "WHERE rp_RunicGameCompletions.UUID='" + p.getUniqueId()
+							+ "WHERE rp_RunicGameCompletions.Count > 0 AND rp_RunicGameCompletions.UUID='" + p.getUniqueId()   // spec #10
 							+ "' AND rp_RunicGames.GameType = 'Maze';");
 			if (!mcResult.isBeforeFirst()) {
 				// No results
