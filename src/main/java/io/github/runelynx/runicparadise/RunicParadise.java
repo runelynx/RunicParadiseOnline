@@ -1460,10 +1460,11 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 
 				break;
 			case 48:
+			case 49:
 			case 50: {
-				// spec #5: slot 48 flips "sort by discovery", slot 50 flips "sort by difficulty"
+				// spec #11: 48 = difficulty, 49 = hint, 50 = discovery
 				Player who = (Player) event.getWhoClicked();
-				Set<UUID> toggle = event.getSlot() == 48 ? EL_SORT_DISCOVERY : EL_SORT_DIFFICULTY;
+				Set<UUID> toggle = event.getSlot() == 48 ? EL_SORT_DIFFICULTY : event.getSlot() == 49 ? EL_SORT_HINT : EL_SORT_DISCOVERY;
 				if (!toggle.remove(who.getUniqueId())) toggle.add(who.getUniqueId());
 				RunicParadise.showRunicCarnivalMenu_Explorers(who, 1);
 				break;
@@ -2912,6 +2913,7 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 	/** spec #5 (2026-12-08): each player's /games Explorer's League sort toggles, kept in memory until restart. */
 	static final Set<UUID> EL_SORT_DISCOVERY = new HashSet<>();
 	static final Set<UUID> EL_SORT_DIFFICULTY = new HashSet<>();
+	static final Set<UUID> EL_SORT_HINT = new HashSet<>();   // spec #11: group spots by identical hint
 
 	/** The location IDs this player has found, in one query (not one query per location). */
 	private static Set<Integer> playerExplorerFinds(Player p) {
@@ -2945,11 +2947,30 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 		final Set<Integer> finds = playerExplorerFinds(p);
 		final boolean byDiscovery = EL_SORT_DISCOVERY.contains(p.getUniqueId());
 		final boolean byDifficulty = EL_SORT_DIFFICULTY.contains(p.getUniqueId());
+		final boolean byHint = EL_SORT_HINT.contains(p.getUniqueId());
 
 		List<Integer> ids = new ArrayList<>(RunicParadise.explorerLocationsReversed.values());
-		// difficulty first (Easy, Medium, Hard), then discovery (undiscovered first), always ID last
+		// spec #11 priority: difficulty (Easy, Medium, Hard), then hint groups (biggest first, ties by lowest ID,
+		// no hint last; counted per difficulty when difficulty sort is on), then discovery (undiscovered first), always ID last
+		final Map<Integer, String> hintKey = new HashMap<>();
+		final Map<String, Integer> groupSize = new HashMap<>();
+		final Map<String, Integer> groupMinId = new HashMap<>();
+		if (byHint) {
+			for (int id : ids) {
+				String h = RunicParadise.explorerHints.get(id);
+				if (h == null || h.trim().isEmpty()) continue;
+				String key = (byDifficulty ? RunicParadise.explorerDifficultyLevel.getOrDefault(id, 2) + "|" : "") + h.trim();
+				hintKey.put(id, key);
+				groupSize.merge(key, 1, Integer::sum);
+				groupMinId.merge(key, id, Math::min);
+			}
+		}
 		Comparator<Integer> order = Comparator.comparingInt(id -> 0);
 		if (byDifficulty) order = order.thenComparingInt(id -> RunicParadise.explorerDifficultyLevel.getOrDefault(id, 2));
+		if (byHint) order = order
+				.thenComparingInt(id -> hintKey.containsKey(id) ? 0 : 1)
+				.thenComparingInt(id -> hintKey.containsKey(id) ? -groupSize.get(hintKey.get(id)) : 0)
+				.thenComparingInt(id -> hintKey.containsKey(id) ? groupMinId.get(hintKey.get(id)) : 0);
 		if (byDiscovery) order = order.thenComparingInt(id -> finds.contains(id) ? 1 : 0);
 		ids.sort(order.thenComparingInt(id -> id));
 
@@ -2972,9 +2993,15 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 				iconLore.add(ChatColor.GRAY + "Hint: " + ChatColor.WHITE + hint);
 			}
 
-			ItemStack icon = new ItemStack(RunicUtilities.getGlassColor((short) (found ? 13 : 14)));
+			// spec #11: colour = difficulty (lime / yellow / red); found = enchantment glint (hidden) and an aqua name
+			int lvl = RunicParadise.explorerDifficultyLevel.getOrDefault(i, 2);
+			ItemStack icon = new ItemStack(lvl <= 1 ? Material.LIME_STAINED_GLASS : lvl >= 3 ? Material.RED_STAINED_GLASS : Material.YELLOW_STAINED_GLASS);
 			meta = icon.getItemMeta();
-			meta.setDisplayName((found ? ChatColor.DARK_GREEN : ChatColor.DARK_RED) + RunicParadise.explorerIDs.get(i));
+			meta.setDisplayName((found ? ChatColor.AQUA : ChatColor.GRAY) + RunicParadise.explorerIDs.get(i));
+			if (found) {
+				meta.addEnchant(org.bukkit.enchantments.Enchantment.ARROW_INFINITE, 1, true);
+				meta.addItemFlags(org.bukkit.inventory.ItemFlag.values());
+			}
 			meta.setLore(iconLore);
 			icon.setItemMeta(meta);
 			exploreMenu.setItem(slotTracker++, icon);
@@ -2992,11 +3019,13 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 		if (page != 1) exploreMenu.setItem(47, backIcon);
 		if (page < pages) exploreMenu.setItem(51, nextIcon);
 
-		// sort toggles: slot 48 Discovery, slot 50 Difficulty (slot 49 stays empty)
-		exploreMenu.setItem(48, elToggle(byDiscovery ? Material.TORCH : Material.REDSTONE_TORCH, "Sort by discovery", byDiscovery,
-				"Undiscovered spots first, then discovered"));
-		exploreMenu.setItem(50, elToggle(byDifficulty ? Material.SOUL_TORCH : Material.REDSTONE_TORCH, "Sort by difficulty", byDifficulty,
+		// spec #11: sort toggles centred in priority order: 48 difficulty, 49 hint, 50 discovery (soul torch = on)
+		exploreMenu.setItem(48, elToggle(byDifficulty ? Material.SOUL_TORCH : Material.REDSTONE_TORCH, "Sort by difficulty", byDifficulty,
 				"Easy, then Medium, then Hard"));
+		exploreMenu.setItem(49, elToggle(byHint ? Material.SOUL_TORCH : Material.REDSTONE_TORCH, "Sort by hint", byHint,
+				"Spots with the same hint grouped, biggest groups first"));
+		exploreMenu.setItem(50, elToggle(byDiscovery ? Material.SOUL_TORCH : Material.REDSTONE_TORCH, "Sort by discovery", byDiscovery,
+				"Undiscovered spots first, then discovered"));
 
 		ItemStack main = new ItemStack(Material.BEACON, 1);
 		meta = main.getItemMeta();

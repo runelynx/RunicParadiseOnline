@@ -1371,7 +1371,8 @@ public class RunicProfile {
 
 		if (this.checkPlayerExploration(locID)) {
 			// player already completed!
-			RunicMessaging.sendMessage(p, RunicMessaging.RunicFormat.EXPLORER, "You already found this location!");
+			RunicMessaging.sendMessage(p, RunicMessaging.RunicFormat.EXPLORER,
+					"You already found this location! (" + RunicParadise.explorerIDs.get(locID) + ")");   // spec #11
 			return false;
 		}
 
