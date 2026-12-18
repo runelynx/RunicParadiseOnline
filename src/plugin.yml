@@ -76,6 +76,11 @@ commands:
    raffle:
       description: "Runic Raffle"
       usage: /<command>
+   autoregion:
+      description: "Create and manage your own protected regions"
+      usage: /<command> help
+      permission: rp.autoregion.use
+      permission-message: "You don't have permission to use autoregions."
    fixranks:
       description: "Fix rank problems."
       usage: /<command>

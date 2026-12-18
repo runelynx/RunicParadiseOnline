@@ -436,6 +436,11 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 		getCommand("rprewards").setExecutor(new Commands());
 		getCommand("claim").setExecutor(new Commands());
 		getCommand("raffle").setExecutor(new Commands());
+		// spec #13: player self-service WorldGuard regions
+		AutoRegion autoRegion = new AutoRegion();
+		getCommand("autoregion").setExecutor(autoRegion);
+		getCommand("autoregion").setTabCompleter(autoRegion);
+		Bukkit.getScheduler().runTaskAsynchronously(this, AutoRegion::createTable);
 		getCommand("search").setExecutor(new Commands());
 		getCommand("rpfix").setExecutor(new Commands());
 		getCommand("explore").setExecutor(new Commands());
