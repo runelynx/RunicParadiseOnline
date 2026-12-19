@@ -81,6 +81,10 @@ commands:
       usage: /<command> help
       permission: rp.autoregion.use
       permission-message: "You don't have permission to use autoregions."
+   rpautogp:
+      description: "Spec #16 one-off: import GP claims as WorldGuard regions (console only)"
+      usage: /<command> check|import
+      permission: rp.autogp.import
    fixranks:
       description: "Fix rank problems."
       usage: /<command>

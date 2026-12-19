@@ -415,6 +415,7 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 		getCommand("autoregion").setExecutor(autoRegion);
 		getCommand("autoregion").setTabCompleter(autoRegion);
 		Bukkit.getScheduler().runTaskAsynchronously(this, AutoRegion::createTable);
+		getCommand("rpautogp").setExecutor(new AutoGpImport());   // spec #16 one-off GP -> WorldGuard import (console only)
 		getCommand("search").setExecutor(new Commands());
 		getCommand("rpfix").setExecutor(new Commands());
 		getCommand("explore").setExecutor(new Commands());
