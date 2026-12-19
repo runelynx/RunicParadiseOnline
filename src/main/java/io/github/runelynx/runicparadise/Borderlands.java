@@ -329,12 +329,8 @@ public class Borderlands {
 			isBL = true;
 		}
 
-		if (value >= 500 && value <= 530 && isBL) { // 5.0% chance (50 out of
-													// 1000)
-			Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "crate give to " + p.getName() + " SlimefunCrate 1");
-			RunicMessaging.sendMessage(p, RunicFormat.BORDERLANDS,
-					"Key found on the " + event.getEntity().getCustomName() + ChatColor.GRAY + "!");
-		}
+		// spec #15 (2026-12-19): the SlimefunCrate key drop (value 500-530) was removed with Slimefun;
+		// Borderlands loot is due a redesign.
 
 	}
 

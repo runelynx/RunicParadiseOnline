@@ -16,13 +16,6 @@ import io.github.runelynx.runicparadise.faith.FaithCore;
 import io.github.runelynx.runicparadise.faith.modules.SummoningSystem;
 import io.github.runelynx.runicuniverse.RunicMessaging;
 import io.github.runelynx.runicuniverse.RunicMessaging.RunicFormat;
-import io.github.thebusybiscuit.slimefun4.api.SlimefunAddon;
-import io.github.thebusybiscuit.slimefun4.api.items.ItemGroup;
-import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
-import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
-import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
-import io.github.thebusybiscuit.slimefun4.implementation.SlimefunItems;
-import io.github.thebusybiscuit.slimefun4.libraries.dough.items.CustomItemStack;
 import net.milkbowl.vault.economy.Economy;
 import net.milkbowl.vault.permission.Permission;
 import org.bukkit.*;
@@ -67,7 +60,7 @@ import java.util.*;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-public final class RunicParadise extends JavaPlugin implements Listener, PluginMessageListener, SlimefunAddon {
+public final class RunicParadise extends JavaPlugin implements Listener, PluginMessageListener {
 
 	public static FaithCore faithSystem;
 	private static RunicParadise instance;
@@ -113,23 +106,6 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 
 
 	@Override
-	public  JavaPlugin getJavaPlugin() {
-		// This is a method that links your SlimefunAddon to your Plugin.
-		// Just return "this" in this case, so they are linked
-		return this;
-	}
-
-	@Override
-	public String getBugTrackerURL() {
-		// Here you can return a link to your Bug Tracker.
-		// This link will be displayed to Server Owners if there is an issue
-		// with this Addon. Return null if you have no bug tracker.
-		// Normally you can just use GitHub's Issues tab:
-		// https://github.com/YOURNAME/YOURPROJECT/issues
-		return "https://github.com/runelynx/RunicParadiseOnline/issues";
-	}
-
-	@Override
 	public void onPluginMessageReceived(String channel, Player player, byte[] message) {
 		if (!channel.equals("BungeeCord")) {
 			return;
@@ -154,8 +130,6 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 		RunicMessaging.initializeAnnouncements(instance);
 
 		ranks = new Ranks();
-
-		registerSlimefunItems();
 
 		if (setupPermissions()) {
 			getLogger().info("Hooked into Vault Permissions");
@@ -1261,13 +1235,7 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 		// names, and can be copied onto any chest with an anvil. See RunicMenu.
 		final RunicMenu.Type menu = RunicMenu.of(event.getView());
 		if (menu == null) {
-			// Slimefun's guide is another plugin's menu, so it can't carry our holder; this old guard only
-			// stops items being taken out of it.
-			String title = event.getView().getTitle();
-			if (title.contains("Slimefun") && title.contains("Guide")) {
-				event.setCancelled(true);
-			}
-			return;
+			return;   // not one of our menus (spec #15: the old Slimefun Guide title guard went with Slimefun)
 		}
 		// All our menus are display-only: items never move in or out. Clicks in the player's own inventory
 		// are ignored (getSlot() matched those too, so e.g. your inventory slot 30 could fire a SkyNet teleport).
@@ -3595,139 +3563,5 @@ public final class RunicParadise extends JavaPlugin implements Listener, PluginM
 
 	}
 
-
-	public void registerSlimefunItems() {
-
-		NamespacedKey categoryId = new NamespacedKey(RunicParadise.getInstance(), "RunicSpecialties");
-		CustomItemStack categoryItem =
-				new CustomItemStack(
-						Material.ANVIL, "&4Runic Specialties", "", "&a> Click to open");
-
-		ItemGroup category = new ItemGroup(categoryId, categoryItem);
-
-		category.register(this);
-
-		SlimefunItem baronDiamondPart = new SlimefunItem(
-				category,
-				new SlimefunItemStack("MIST_INFUSED_DIAMOND", Material.DIAMOND, "&eMist-Infused Diamond"),
-				RecipeType.ANCIENT_ALTAR,
-				new ItemStack[] {
-						SlimefunItems.WATER_RUNE,    SlimefunItems.SYNTHETIC_DIAMOND,    SlimefunItems.AIR_RUNE,
-						SlimefunItems.SILVER_DUST,          new ItemStack(Material.LIGHT_BLUE_DYE, 1),    SlimefunItems.SILVER_DUST,
-						SlimefunItems.AIR_RUNE,    SlimefunItems.SYNTHETIC_DIAMOND,        SlimefunItems.WATER_RUNE
-				});
-		baronDiamondPart.register(this);
-
-		SlimefunItem baronDiamond2Part = new SlimefunItem(
-				category,
-				new SlimefunItemStack("LAVA_INFUSED_DIAMOND", Material.DIAMOND, "&eLava-Infused Diamond"),
-				RecipeType.ANCIENT_ALTAR,
-				new ItemStack[] {
-						SlimefunItems.FIRE_RUNE,    SlimefunItems.SYNTHETIC_DIAMOND,    SlimefunItems.EARTH_RUNE,
-						SlimefunItems.SILVER_DUST,          new ItemStack(Material.ORANGE_DYE, 1),    SlimefunItems.SILVER_DUST,
-						SlimefunItems.EARTH_RUNE,    SlimefunItems.SYNTHETIC_DIAMOND,        SlimefunItems.FIRE_RUNE
-				});
-		baronDiamond2Part.register(this);
-
-		SlimefunItem baronEmeraldPart = new SlimefunItem(
-				category,
-				new SlimefunItemStack("MIST_INFUSED_EMERALD", Material.EMERALD, "&eMist-Infused Emerald"),
-				RecipeType.ANCIENT_ALTAR,
-				new ItemStack[] {
-						SlimefunItems.WATER_RUNE,    SlimefunItems.SYNTHETIC_EMERALD,    SlimefunItems.AIR_RUNE,
-						SlimefunItems.ZINC_DUST,          new ItemStack(Material.LIGHT_BLUE_DYE, 1),    SlimefunItems.ZINC_DUST,
-						SlimefunItems.AIR_RUNE,    SlimefunItems.SYNTHETIC_EMERALD,        SlimefunItems.WATER_RUNE
-				});
-		baronEmeraldPart.register(this);
-
-		SlimefunItem baronEmerald2Part = new SlimefunItem(
-				category,
-				new SlimefunItemStack("LAVA_INFUSED_EMERALD", Material.EMERALD, "&eLava-Infused Emerald"),
-				RecipeType.ANCIENT_ALTAR,
-				new ItemStack[] {
-						SlimefunItems.FIRE_RUNE,    SlimefunItems.SYNTHETIC_EMERALD,    SlimefunItems.EARTH_RUNE,
-						SlimefunItems.ZINC_DUST,          new ItemStack(Material.ORANGE_DYE, 1),    SlimefunItems.ZINC_DUST,
-						SlimefunItems.EARTH_RUNE,    SlimefunItems.SYNTHETIC_EMERALD,        SlimefunItems.FIRE_RUNE
-				});
-		baronEmerald2Part.register(this);
-
-		SlimefunItem baronSapphirePart = new SlimefunItem(
-				category,
-				new SlimefunItemStack("MIST_INFUSED_SAPPHIRE", Material.LIGHT_BLUE_DYE, "&eMist-Infused Sapphire"),
-				RecipeType.ANCIENT_ALTAR,
-				new ItemStack[] {
-						SlimefunItems.WATER_RUNE,    SlimefunItems.SYNTHETIC_SAPPHIRE,    SlimefunItems.AIR_RUNE,
-						SlimefunItems.ALUMINUM_DUST,          new ItemStack(Material.LIGHT_BLUE_DYE, 1),    SlimefunItems.ALUMINUM_DUST,
-						SlimefunItems.AIR_RUNE,    SlimefunItems.SYNTHETIC_SAPPHIRE,        SlimefunItems.WATER_RUNE
-				});
-		baronSapphirePart.register(this);
-
-		SlimefunItem baronSapphire2Part = new SlimefunItem(
-				category,
-				new SlimefunItemStack("LAVA_INFUSED_SAPPHIRE", Material.LAPIS_LAZULI, "&eLava-Infused Sapphire"),
-				RecipeType.ANCIENT_ALTAR,
-				new ItemStack[] {
-						SlimefunItems.FIRE_RUNE,    SlimefunItems.SYNTHETIC_SAPPHIRE,    SlimefunItems.EARTH_RUNE,
-						SlimefunItems.ALUMINUM_DUST,          new ItemStack(Material.ORANGE_DYE, 1),    SlimefunItems.ALUMINUM_DUST,
-						SlimefunItems.EARTH_RUNE,    SlimefunItems.SYNTHETIC_SAPPHIRE,        SlimefunItems.FIRE_RUNE
-				});
-		baronSapphire2Part.register(this);
-
-		SlimefunItem baronMistyTopaz = new SlimefunItem(
-				category,
-				new SlimefunItemStack("PRISMATIC_TOPAZ", Material.LIGHT_BLUE_DYE, "&ePrismatic Topaz"),
-				RecipeType.MAGIC_WORKBENCH,
-				new ItemStack[] {
-						SlimefunItems.RAINBOW_RUNE,    new SlimefunItemStack("MIST_INFUSED_EMERALD", Material.EMERALD, "&eMist-Infused Emerald"),    SlimefunItems.RAINBOW_RUNE,
-						null,          new ItemStack(Material.LIGHT_BLUE_DYE, 1),   null,
-						new SlimefunItemStack("MIST_INFUSED_DIAMOND", Material.DIAMOND, "&eMist-Infused Diamond"),    SlimefunItems.RAINBOW_RUNE,   new SlimefunItemStack("MIST_INFUSED_SAPPHIRE", Material.LIGHT_BLUE_DYE, "&eMist-Infused Sapphire")
-				});
-		baronMistyTopaz.register(this);
-
-		SlimefunItem baronMistyCitrine = new SlimefunItem(
-				category,
-				new SlimefunItemStack("PRISMATIC_CITRINE", Material.ORANGE_DYE, "&ePrismatic Citrine"),
-				RecipeType.MAGIC_WORKBENCH,
-				new ItemStack[] {
-						SlimefunItems.RAINBOW_RUNE,    new SlimefunItemStack("LAVA_INFUSED_EMERALD", Material.EMERALD, "&eLava-Infused Emerald"),    SlimefunItems.RAINBOW_RUNE,
-						null,          new ItemStack(Material.YELLOW_DYE, 1),   null,
-						new SlimefunItemStack("LAVA_INFUSED_DIAMOND", Material.DIAMOND, "&eLava-Infused Diamond"),    SlimefunItems.RAINBOW_RUNE,   new SlimefunItemStack("LAVA_INFUSED_SAPPHIRE", Material.LAPIS_LAZULI, "&eLava-Infused Sapphire")
-				});
-		baronMistyCitrine.register(this);
-
-		SlimefunItem baronJewel = new SlimefunItem(
-				category,
-				new SlimefunItemStack("BARON_JEWEL", Borderlands.specialLootDrops("BaronGem", null)),
-				RecipeType.MAGIC_WORKBENCH,
-				new ItemStack[] {
-						new ItemStack(Material.NETHER_STAR),   new SlimefunItemStack("PRISMATIC_CITRINE", Material.ORANGE_DYE, "&ePrismatic Citrine"),    new ItemStack(Material.NETHER_STAR),
-						SlimefunItems.ENDER_RUNE,          new ItemStack(Material.LIGHT_BLUE_DYE, 1),   SlimefunItems.ENDER_RUNE,
-						new ItemStack(Material.NETHER_STAR),   new SlimefunItemStack("PRISMATIC_TOPAZ", Material.LIGHT_BLUE_DYE, "&ePrismatic Topaz"),   new ItemStack(Material.NETHER_STAR)
-				});
-		baronJewel.register(this);
-
-		SlimefunItem baronIngot1 = new SlimefunItem(
-				category,
-				new SlimefunItemStack("EMPOWERED_SILVER_INGOT", Borderlands.specialLootDrops("BaronIngot1", null)),
-				RecipeType.SMELTERY,
-				new ItemStack[] {
-						Borderlands.specialLootDrops("BaronMetal", null), Borderlands.specialLootDrops("BaronMetal", null),   Borderlands.specialLootDrops("BaronMetal", null),
-						SlimefunItems.NETHER_ICE,   SlimefunItems.NETHER_ICE,   SlimefunItems.NETHER_ICE,
-						Borderlands.specialLootDrops("BaronMetal", null), Borderlands.specialLootDrops("BaronMetal", null),   Borderlands.specialLootDrops("BaronMetal", null)
-				});
-		baronIngot1.register(this);
-
-		SlimefunItem baronIngot2 = new SlimefunItem(
-				category,
-				new SlimefunItemStack("CARVED_SILVER_INGOT", Borderlands.specialLootDrops("BaronIngot2", null)),
-				RecipeType.SMELTERY,
-				new ItemStack[] {
-						SlimefunItems.BLISTERING_INGOT_2, null, SlimefunItems.BLISTERING_INGOT_2,
-						SlimefunItems.ENRICHED_NETHER_ICE, SlimefunItems.ENRICHED_NETHER_ICE, SlimefunItems.ENRICHED_NETHER_ICE,
-						SlimefunItems.BLISTERING_INGOT_2, null, SlimefunItems.BLISTERING_INGOT_2
-				});
-		baronIngot2.register(this);
-
-	}
 
 }

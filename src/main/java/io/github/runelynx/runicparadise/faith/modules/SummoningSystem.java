@@ -6,11 +6,6 @@ import io.github.runelynx.runicparadise.faith.FaithCore;
 import io.github.runelynx.runicparadise.faith.SummonableMob;
 import io.github.runelynx.runicparadise.faith.SummoningDropChance;
 import io.github.runelynx.runicuniverse.RunicMessaging;
-import io.github.thebusybiscuit.slimefun4.api.items.ItemGroup;
-import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
-import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
-import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
-import io.github.thebusybiscuit.slimefun4.libraries.dough.items.CustomItemStack;
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.*;
@@ -182,9 +177,6 @@ public class SummoningSystem {
 
     private Boolean registerSummoningMobs() {
 
-        // Register SF category that's needed for registering the summon ball recipes
-        ItemGroup category = registerSlimefunCategoryForFaith();
-
         ConfigurationSection summonMobsSection = FaithCore.getFaithConfig()
                 .getConfigurationSection("Faith.SummoningSystem.Mobs");
         Set<String> summonMobsConfigList = summonMobsSection.getKeys(false);
@@ -228,40 +220,13 @@ public class SummoningSystem {
                 }
             }
 
-            registerSlimefunItemsForFaith(
-                    category,
-                    summonMobsKey,
-                    ChatColor.BLUE + "Faith" +
-                            ChatColor.DARK_AQUA + "Ball " +
-                            ChatColor.DARK_GRAY + "[" + summonMobsSection.getString(summonMobsKey + ".Name") +
-                            ChatColor.DARK_GRAY + "]",
-                    new ItemStack[]{
-                            items.get(0), items.get(1), items.get(2),
-                            items.get(3), items.get(4), items.get(5),
-                            items.get(6), items.get(7), items.get(8)},
-                    mob.getDifficulty()
-            );
-
+            // spec #15 (2026-12-19): the Slimefun FaithBall recipes are gone with Slimefun; mobs stay registered
             count++;
         }
 
-        getServer().getConsoleSender().sendMessage(ChatColor.RED + "[FAITH STARTUP] SUMMONING: Successfully parsed " + count + " summoning mobs; mobs & SF faith ball recipes are registered!");
+        getServer().getConsoleSender().sendMessage(ChatColor.RED + "[FAITH STARTUP] SUMMONING: Successfully parsed " + count + " summoning mobs; mobs are registered!");
 
         return true;
-    }
-
-    private static ItemGroup registerSlimefunCategoryForFaith() {
-
-        NamespacedKey categoryId = new NamespacedKey(RunicParadise.getInstance(), "RunicFaith");
-        CustomItemStack categoryItem =
-                new CustomItemStack(
-                        Material.HEART_OF_THE_SEA, "&9Faith&3Balls", "", "&a> Click to open");
-
-        ItemGroup category = new ItemGroup(categoryId, categoryItem);
-
-        category.register(RunicParadise.getInstance());
-
-        return category;
     }
 
     public static void givePlayerSummoningComponents(Player p) {
@@ -275,60 +240,6 @@ public class SummoningSystem {
         p.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(ChatColor.translateAlternateColorCodes('&', message)));
 
     }
-
-    public static void registerSlimefunItemsForFaith(ItemGroup category, String mobId, String ballName, ItemStack[] items,  int diff) {
-
-        SlimefunItemStack sfis =  new SlimefunItemStack(mobId, Material.HEART_OF_THE_SEA, ballName);
-        ItemMeta sfisMeta = sfis.getItemMeta();
-        sfisMeta.getPersistentDataContainer().set(FaithCore.faithCoreItemDataKeys.get("FaithBall"), PersistentDataType.STRING, mobId);
-
-        ArrayList<String> lore = new ArrayList<String>();
-        switch (diff) {
-            case 1:
-                lore.add(ChatColor.GREEN + "" + ChatColor.ITALIC + "The ball is completely peaceful...");
-                lore.add(ChatColor.GREEN + "" + ChatColor.ITALIC + "you wonder if anything is inside.");
-                lore.add("");
-                lore.add(ChatColor.GRAY + "" + ChatColor.ITALIC + "Summon the being inside at the summoning arena!");
-                break;
-            case 2:
-                lore.add(ChatColor.AQUA + "" + ChatColor.ITALIC + "You feel something stirring inside...");
-                lore.add(ChatColor.AQUA + "" + ChatColor.ITALIC + "doesn't feel like much of a threat though.");
-                lore.add("");
-                lore.add(ChatColor.GRAY + "" + ChatColor.ITALIC + "Summon the being inside at the summoning arena!");
-                break;
-            case 3:
-                lore.add(ChatColor.YELLOW + "" + ChatColor.ITALIC + "It feels like something's kicking");
-                lore.add(ChatColor.YELLOW + "" + ChatColor.ITALIC + "around in there. What could it be?");
-                lore.add("");
-                lore.add(ChatColor.GRAY + "" + ChatColor.ITALIC + "Summon the being inside at the summoning arena!");
-                break;
-            case 4:
-                lore.add(ChatColor.RED + "" + ChatColor.ITALIC + "Whatever's inside is speaking into");
-                lore.add(ChatColor.RED + "" + ChatColor.ITALIC + "your mind, though you don't understand");
-                lore.add(ChatColor.RED + "" + ChatColor.ITALIC + "its words. It must have some decent power!");
-                lore.add("");
-                lore.add(ChatColor.GRAY + "" + ChatColor.ITALIC + "Summon the being inside at the summoning arena!");
-                break;
-            case 5:
-                lore.add(ChatColor.LIGHT_PURPLE + "" + ChatColor.ITALIC + "You feel the ball tugging at your");
-                lore.add(ChatColor.LIGHT_PURPLE + "" + ChatColor.ITALIC + "soul and driving fear directly into");
-                lore.add(ChatColor.LIGHT_PURPLE + "" + ChatColor.ITALIC + "your mind. Proceed with caution!");
-                lore.add("");
-                lore.add(ChatColor.GRAY + "" + ChatColor.ITALIC + "Summon the being inside at the summoning arena!");
-                break;
-        }
-        sfisMeta.setLore(lore);
-        sfis.setItemMeta(sfisMeta);
-
-        SlimefunItem faithSummoningBall = new SlimefunItem(
-                category,
-                sfis,
-                RecipeType.ENHANCED_CRAFTING_TABLE,
-                items);
-        faithSummoningBall.register(RunicParadise.getInstance());
-
-    }
-
 
     public static void spawnSummoningMob(PlayerInteractEvent event) {
 

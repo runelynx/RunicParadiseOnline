@@ -72,13 +72,6 @@
 <!--			<scope>provided</scope>-->
 <!--		</dependency>-->
 
-			<dependency>
-				<groupId>com.github.Slimefun</groupId>
-				<artifactId>Slimefun4</artifactId>
-				<version>4.9-UNOFFICIAL</version>
-				<scope>system</scope>
-				<systemPath>${project.basedir}/src/main/resources/Slimefun4 - DEV 1041 (git 84aaa).jar</systemPath>
-			</dependency>
 		<dependency>
 			<groupId>com.gamingmesh.jobs</groupId>
 			<artifactId>Jobs</artifactId>
